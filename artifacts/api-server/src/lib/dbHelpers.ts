@@ -1,0 +1,213 @@
+import { eq, and, asc, desc, sql } from "drizzle-orm";
+import { db } from "@workspace/db";
+import {
+  coachLicensesTable,
+  clientSessionsTable,
+  chatMessagesTable,
+  journalEntriesTable,
+} from "@workspace/db";
+import { memStore, type CoachConfig, type Session, type ChatMessage } from "./coachStore.js";
+import { randomUUID } from "crypto";
+
+const USE_DB = !!process.env["DATABASE_URL"];
+
+export async function getLicense(key: string): Promise<CoachConfig | null> {
+  if (USE_DB) {
+    const rows = await db
+      .select()
+      .from(coachLicensesTable)
+      .where(eq(coachLicensesTable.licenseKey, key))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      license_key: row.licenseKey,
+      coach_name: row.coachName,
+      niche: row.niche,
+      tier: row.tier,
+      brand_voice: row.brandVoice,
+      methodology: row.methodology,
+      active: row.active,
+    };
+  }
+  return memStore.licenses[key] ?? null;
+}
+
+export async function createLicense(
+  key: string,
+  name: string,
+  niche: string,
+  tier: string,
+  brand_voice: string,
+  methodology: string
+): Promise<void> {
+  if (USE_DB) {
+    await db.insert(coachLicensesTable).values({
+      licenseKey: key,
+      coachName: name,
+      niche,
+      tier,
+      brandVoice: brand_voice,
+      methodology,
+    });
+  } else {
+    memStore.licenses[key] = {
+      license_key: key,
+      coach_name: name,
+      niche,
+      tier,
+      brand_voice,
+      methodology,
+      active: true,
+    };
+  }
+}
+
+export async function getOrCreateSession(
+  licenseKey: string,
+  clientId: string
+): Promise<Session> {
+  if (USE_DB) {
+    const existing = await db
+      .select()
+      .from(clientSessionsTable)
+      .where(
+        and(
+          eq(clientSessionsTable.licenseKey, licenseKey),
+          eq(clientSessionsTable.clientId, clientId)
+        )
+      )
+      .limit(1);
+
+    if (existing[0]) {
+      const row = existing[0];
+      return {
+        id: row.id,
+        license_key: row.licenseKey,
+        client_id: row.clientId,
+        patterns: (row.patterns as string[]) ?? [],
+        scores: (row.scores as Session["scores"]) ?? { clarity: 50, momentum: 50, alignment: 50 },
+        session_count: row.sessionCount,
+      };
+    }
+
+    const created = await db
+      .insert(clientSessionsTable)
+      .values({ licenseKey, clientId })
+      .returning();
+    const row = created[0]!;
+    return {
+      id: row.id,
+      license_key: row.licenseKey,
+      client_id: row.clientId,
+      patterns: [],
+      scores: { clarity: 50, momentum: 50, alignment: 50 },
+      session_count: 0,
+    };
+  }
+
+  const k = `${licenseKey}:${clientId}`;
+  if (!memStore.sessions[k]) {
+    memStore.sessions[k] = {
+      id: randomUUID(),
+      license_key: licenseKey,
+      client_id: clientId,
+      patterns: [],
+      scores: { clarity: 50, momentum: 50, alignment: 50 },
+      session_count: 0,
+    };
+  }
+  return memStore.sessions[k]!;
+}
+
+export async function getHistory(
+  sessionId: string,
+  agent: string,
+  limit = 20
+): Promise<ChatMessage[]> {
+  if (USE_DB) {
+    const rows = await db
+      .select({ role: chatMessagesTable.role, content: chatMessagesTable.content })
+      .from(chatMessagesTable)
+      .where(
+        and(
+          eq(chatMessagesTable.sessionId, sessionId),
+          eq(chatMessagesTable.agent, agent)
+        )
+      )
+      .orderBy(asc(chatMessagesTable.createdAt))
+      .limit(limit);
+    return rows as ChatMessage[];
+  }
+  const k = `${sessionId}:${agent}`;
+  return (memStore.messages[k] ?? []).slice(-limit);
+}
+
+export async function saveMessages(
+  sessionId: string,
+  agent: string,
+  userMsg: string,
+  assistantMsg: string
+): Promise<void> {
+  if (USE_DB) {
+    await db.insert(chatMessagesTable).values([
+      { sessionId, agent, role: "user", content: userMsg },
+      { sessionId, agent, role: "assistant", content: assistantMsg },
+    ]);
+    await db
+      .update(clientSessionsTable)
+      .set({
+        sessionCount: sql`${clientSessionsTable.sessionCount} + 1`,
+        lastActive: new Date(),
+      })
+      .where(eq(clientSessionsTable.id, sessionId));
+  } else {
+    const k = `${sessionId}:${agent}`;
+    if (!memStore.messages[k]) memStore.messages[k] = [];
+    memStore.messages[k]!.push(
+      { role: "user", content: userMsg },
+      { role: "assistant", content: assistantMsg }
+    );
+  }
+}
+
+export async function getPriorJournalEntries(
+  sessionId: string,
+  limit = 5
+): Promise<string[]> {
+  if (USE_DB) {
+    const rows = await db
+      .select({ entryText: journalEntriesTable.entryText })
+      .from(journalEntriesTable)
+      .where(eq(journalEntriesTable.sessionId, sessionId))
+      .orderBy(desc(journalEntriesTable.createdAt))
+      .limit(limit);
+    return rows.map((r) => r.entryText.slice(0, 150));
+  }
+  const entries = memStore.journalEntries[sessionId] ?? [];
+  return entries.slice(-limit).map((e) => e.entry_text.slice(0, 150));
+}
+
+export async function saveJournalEntry(
+  sessionId: string,
+  entryText: string,
+  analysis: string,
+  patterns: string[],
+  scores: Record<string, number>
+): Promise<void> {
+  if (USE_DB) {
+    await db.insert(journalEntriesTable).values({
+      sessionId,
+      entryText,
+      aiAnalysis: analysis,
+      patternsFound: patterns,
+      scoresDelta: scores,
+    });
+  } else {
+    if (!memStore.journalEntries[sessionId]) memStore.journalEntries[sessionId] = [];
+    memStore.journalEntries[sessionId]!.push({
+      entry_text: entryText,
+      created_at: new Date().toISOString(),
+    });
+  }
+}

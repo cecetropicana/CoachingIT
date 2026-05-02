@@ -1,0 +1,155 @@
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { getLicense, getOrCreateSession, getHistory, saveMessages, getPriorJournalEntries, saveJournalEntry, createLicense } from "../lib/dbHelpers.js";
+import { callNemotron, buildSystemPrompt, NVIDIA_MODEL } from "../lib/nemotron.js";
+import { generateLicenseKey } from "../lib/coachStore.js";
+import type { CoachConfig } from "../lib/coachStore.js";
+
+declare global {
+  namespace Express {
+    interface Request {
+      licenseKey?: string;
+      coachConfig?: CoachConfig;
+    }
+  }
+}
+
+const router: IRouter = Router();
+
+const MASTER_KEY = process.env["MASTER_SECRET"] || "dev-secret";
+const USE_DB = !!process.env["DATABASE_URL"];
+
+async function validateLicense(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const key = (req.headers["x-license-key"] as string) || req.body?.license_key;
+
+  if (key === "dev-license" && !USE_DB) {
+    req.licenseKey = "dev-license";
+    req.coachConfig = {
+      license_key: "dev-license",
+      coach_name: "Demo Coach",
+      niche: "career",
+      brand_voice: "warm and direct",
+      methodology: "Core Coaching",
+      tier: "growth",
+      active: true,
+    };
+    return next();
+  }
+
+  if (!key) {
+    res.status(401).json({ error: "License key required" });
+    return;
+  }
+
+  try {
+    const lic = await getLicense(key);
+    if (!lic || !lic.active) {
+      res.status(401).json({ error: "Invalid license" });
+      return;
+    }
+    req.licenseKey = key;
+    req.coachConfig = lic;
+    next();
+  } catch {
+    res.status(500).json({ error: "Auth failed" });
+  }
+}
+
+router.get("/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    model: NVIDIA_MODEL,
+    db: USE_DB ? "connected" : "memory",
+    ts: new Date().toISOString(),
+  });
+});
+
+router.post("/admin/license", async (req, res) => {
+  const { name, niche, tier, brand_voice, methodology, admin_secret } = req.body as Record<string, string>;
+  if (admin_secret !== MASTER_KEY) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+  const key = generateLicenseKey(name || "coach");
+  try {
+    await createLicense(key, name, niche || "general", tier || "starter", brand_voice || "", methodology || "");
+    res.json({ license_key: key, coach_name: name, tier: tier || "starter" });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/chat", validateLicense, async (req, res) => {
+  const { client_id, message, agent = "session" } = req.body as {
+    client_id: string;
+    message: string;
+    agent?: string;
+  };
+
+  if (!client_id || !message) {
+    res.status(400).json({ error: "client_id and message required" });
+    return;
+  }
+
+  try {
+    const session = await getOrCreateSession(req.licenseKey!, client_id);
+    const history = await getHistory(session.id, agent);
+    const messages = [...history, { role: "user", content: message }];
+    const systemPrompt = buildSystemPrompt(agent, req.coachConfig);
+    const reply = await callNemotron(systemPrompt, messages);
+    await saveMessages(session.id, agent, message, reply);
+    res.json({ reply, session_id: session.id, agent });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/journal", validateLicense, async (req, res) => {
+  const { client_id, entry_text } = req.body as { client_id: string; entry_text: string };
+
+  if (!client_id || !entry_text) {
+    res.status(400).json({ error: "client_id and entry_text required" });
+    return;
+  }
+
+  try {
+    const session = await getOrCreateSession(req.licenseKey!, client_id);
+    const priorEntries = await getPriorJournalEntries(session.id);
+    const priorContext =
+      priorEntries.length > 0
+        ? "\n\nPrior entries: " + priorEntries.join(" | ")
+        : "";
+    const systemPrompt = buildSystemPrompt("journal", req.coachConfig) + priorContext;
+    const raw = await callNemotron(
+      systemPrompt,
+      [{ role: "user", content: `Journal entry: "${entry_text}"` }],
+      { temperature: 0.4, max_tokens: 800 }
+    );
+
+    let parsed: {
+      analysis: string;
+      patterns: string[];
+      scores: { clarity: number; momentum: number; alignment: number };
+    } = {
+      analysis: raw,
+      patterns: [],
+      scores: { clarity: 50, momentum: 50, alignment: 50 },
+    };
+
+    try {
+      const m = raw.match(/\{[\s\S]*\}/);
+      if (m) {
+        const extracted = JSON.parse(m[0]) as Partial<typeof parsed>;
+        parsed = { ...parsed, ...extracted };
+      }
+    } catch {
+      // keep defaults
+    }
+
+    await saveJournalEntry(session.id, entry_text, parsed.analysis, parsed.patterns, parsed.scores);
+    res.json(parsed);
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+export default router;

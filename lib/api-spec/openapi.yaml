@@ -3,13 +3,17 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: CoachingIt API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: coaching
+    description: Coaching AI operations
+  - name: admin
+    description: Admin operations
 paths:
   /healthz:
     get:
@@ -24,6 +28,90 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /chat:
+    post:
+      operationId: sendChat
+      tags: [coaching]
+      summary: Send a chat message to a coaching agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+      responses:
+        "200":
+          description: AI reply
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /journal:
+    post:
+      operationId: analyzeJournal
+      tags: [coaching]
+      summary: Analyze a journal entry with AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JournalRequest"
+      responses:
+        "200":
+          description: Journal analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JournalResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/license:
+    post:
+      operationId: createLicense
+      tags: [admin]
+      summary: Generate a new coach license key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLicenseRequest"
+      responses:
+        "200":
+          description: Created license
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateLicenseResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -31,6 +119,118 @@ components:
       properties:
         status:
           type: string
+        model:
+          type: string
+        db:
+          type: string
+        ts:
+          type: string
       required:
         - status
-
+    ChatRequest:
+      type: object
+      properties:
+        client_id:
+          type: string
+          description: Unique client identifier
+        message:
+          type: string
+          description: The user message
+        agent:
+          type: string
+          enum: [intake, session, journal, accountability]
+          default: session
+          description: Which coaching agent to use
+      required:
+        - client_id
+        - message
+    ChatResponse:
+      type: object
+      properties:
+        reply:
+          type: string
+        session_id:
+          type: string
+        agent:
+          type: string
+      required:
+        - reply
+        - session_id
+        - agent
+    JournalRequest:
+      type: object
+      properties:
+        client_id:
+          type: string
+        entry_text:
+          type: string
+      required:
+        - client_id
+        - entry_text
+    JournalScores:
+      type: object
+      properties:
+        clarity:
+          type: number
+        momentum:
+          type: number
+        alignment:
+          type: number
+      required:
+        - clarity
+        - momentum
+        - alignment
+    JournalResponse:
+      type: object
+      properties:
+        analysis:
+          type: string
+        patterns:
+          type: array
+          items:
+            type: string
+        scores:
+          $ref: "#/components/schemas/JournalScores"
+      required:
+        - analysis
+        - patterns
+        - scores
+    CreateLicenseRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        niche:
+          type: string
+        tier:
+          type: string
+          enum: [starter, growth, pro]
+        brand_voice:
+          type: string
+        methodology:
+          type: string
+        admin_secret:
+          type: string
+      required:
+        - name
+        - admin_secret
+    CreateLicenseResponse:
+      type: object
+      properties:
+        license_key:
+          type: string
+        coach_name:
+          type: string
+        tier:
+          type: string
+      required:
+        - license_key
+        - coach_name
+        - tier
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
