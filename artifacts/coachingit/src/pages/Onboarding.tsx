@@ -2,8 +2,10 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { v4 as uuidv4 } from "uuid";
 import { storage } from "@/lib/storage";
+import type { CoachConfig } from "@/lib/storage";
 import { useSendChat } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { applyCoachBranding } from "@/App";
 
 const getBase = () => {
   const base = import.meta.env.BASE_URL as string;
@@ -80,6 +82,18 @@ export default function Onboarding() {
         await new Promise(r => setTimeout(r, 600));
       }
 
+      const validateRes = await fetch("/api/validate-license", {
+        headers: { "x-license-key": key },
+      });
+      if (!validateRes.ok) {
+        throw new Error("Invalid license key. Please check and try again.");
+      }
+      const validateData = (await validateRes.json()) as {
+        valid: boolean;
+        coach: CoachConfig & { niche: string };
+      };
+      const coachData = validateData.coach;
+
       await new Promise<void>((resolve, reject) => {
         sendChat.mutate(
           { data: { client_id: clientId, message: `Hi, I'm ${name}, ready to start.`, agent: "intake" } },
@@ -87,8 +101,18 @@ export default function Onboarding() {
             onSuccess: () => {
               storage.setLicense(key);
               storage.setClient({ name, clientId, niche });
-              storage.setCoach({ coach_name: "Your Coach", niche, brand_voice: "warm and direct", methodology: "Core Coaching", tier: "growth" });
+              storage.setCoach({
+                coach_name: coachData.coach_name,
+                niche: coachData.niche || niche,
+                brand_voice: coachData.brand_voice || "warm and direct",
+                methodology: coachData.methodology || "Core Coaching",
+                tier: coachData.tier || "starter",
+                app_name: coachData.app_name ?? null,
+                brand_color: coachData.brand_color ?? null,
+                logo_url: coachData.logo_url ?? null,
+              });
               storage.setScores({ clarity: 50, momentum: 50, alignment: 50 });
+              applyCoachBranding();
               setLoadingStep(LOADING_STEPS.length - 1);
               resolve();
             },

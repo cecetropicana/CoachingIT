@@ -2,6 +2,8 @@ import { useLocation } from "wouter";
 import { storage } from "@/lib/storage";
 import { BottomNav } from "@/components/BottomNav";
 import { motion } from "framer-motion";
+import { useEffect } from "react";
+import { applyCoachBranding } from "@/App";
 
 const AGENTS = [
   {
@@ -52,8 +54,13 @@ export default function Home() {
   const scores = storage.getScores();
   const progress = storage.getProgress();
 
+  useEffect(() => {
+    applyCoachBranding();
+  }, []);
+
   const firstName = client?.name?.split(" ")[0] ?? "there";
   const niche = coach?.niche ?? client?.niche ?? "life";
+  const appName = coach?.app_name || null;
 
   return (
     <div
@@ -62,6 +69,14 @@ export default function Home() {
     >
       {/* Header */}
       <div className="px-6 pt-12 pb-5">
+        {appName && (
+          <div
+            className="text-[11px] tracking-[0.25em] uppercase mb-1"
+            style={{ fontFamily: "var(--app-font-mono)", color: "var(--ci-gold)" }}
+          >
+            {appName}
+          </div>
+        )}
         <div
           className="text-[11px] tracking-[0.25em] uppercase mb-1"
           style={{ fontFamily: "var(--app-font-mono)", color: "var(--ci-ink-dim)" }}

@@ -12,6 +12,9 @@ export const coachLicensesTable = pgTable("coach_licenses", {
   methodology: text("methodology").notNull().default(""),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  appName: text("app_name"),
+  brandColor: text("brand_color"),
+  logoUrl: text("logo_url"),
 });
 
 export const insertCoachLicenseSchema = createInsertSchema(coachLicensesTable).omit({ id: true, createdAt: true });

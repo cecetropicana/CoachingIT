@@ -1,5 +1,6 @@
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { storage } from "@/lib/storage";
@@ -12,6 +13,24 @@ import Admin from "@/pages/Admin";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
+
+export function applyCoachBranding() {
+  const coach = storage.getCoach();
+  if (coach?.brand_color) {
+    document.documentElement.style.setProperty("--ci-accent", coach.brand_color);
+    document.documentElement.style.setProperty("--ci-gold", coach.brand_color);
+  } else {
+    document.documentElement.style.removeProperty("--ci-accent");
+    document.documentElement.style.removeProperty("--ci-gold");
+  }
+}
+
+function BrandingApplier() {
+  useEffect(() => {
+    applyCoachBranding();
+  }, []);
+  return null;
+}
 
 function AuthGuard({ component: Component }: { component: () => React.ReactElement | null }) {
   const [, setLocation] = useLocation();
@@ -53,6 +72,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+          <BrandingApplier />
           <Router />
         </WouterRouter>
         <Toaster />

@@ -13,6 +13,9 @@ export interface LicenseWithStats {
   created_at: string;
   session_count: number;
   last_active: string | null;
+  app_name: string | null;
+  brand_color: string | null;
+  logo_url: string | null;
 }
 
 const USE_DB = !!process.env["DATABASE_URL"];
@@ -57,6 +60,9 @@ export async function getLicense(key: string): Promise<CoachConfig | null> {
       brand_voice: row.brandVoice,
       methodology: row.methodology,
       active: row.active,
+      app_name: row.appName ?? null,
+      brand_color: row.brandColor ?? null,
+      logo_url: row.logoUrl ?? null,
     };
   }
   return memStore.licenses[key] ?? null;
@@ -68,7 +74,10 @@ export async function createLicense(
   niche: string,
   tier: string,
   brand_voice: string,
-  methodology: string
+  methodology: string,
+  app_name?: string,
+  brand_color?: string,
+  logo_url?: string
 ): Promise<void> {
   if (USE_DB) {
     const db = await getDb();
@@ -80,6 +89,9 @@ export async function createLicense(
       tier,
       brandVoice: brand_voice,
       methodology,
+      appName: app_name ?? null,
+      brandColor: brand_color ?? null,
+      logoUrl: logo_url ?? null,
     });
   } else {
     memStore.licenses[key] = {
@@ -91,6 +103,9 @@ export async function createLicense(
       methodology,
       active: true,
       created_at: new Date().toISOString(),
+      app_name: app_name ?? null,
+      brand_color: brand_color ?? null,
+      logo_url: logo_url ?? null,
     };
   }
 }
@@ -242,6 +257,9 @@ export async function listLicensesWithStats(): Promise<LicenseWithStats[]> {
         methodology: coachLicensesTable.methodology,
         active: coachLicensesTable.active,
         created_at: coachLicensesTable.createdAt,
+        app_name: coachLicensesTable.appName,
+        brand_color: coachLicensesTable.brandColor,
+        logo_url: coachLicensesTable.logoUrl,
         session_count: sql<number>`coalesce(sum(${clientSessionsTable.sessionCount}), 0)`,
         last_active: max(clientSessionsTable.lastActive),
       })
@@ -257,6 +275,9 @@ export async function listLicensesWithStats(): Promise<LicenseWithStats[]> {
         coachLicensesTable.methodology,
         coachLicensesTable.active,
         coachLicensesTable.createdAt,
+        coachLicensesTable.appName,
+        coachLicensesTable.brandColor,
+        coachLicensesTable.logoUrl,
       )
       .orderBy(desc(coachLicensesTable.createdAt));
     return rows.map((r) => ({
@@ -270,6 +291,9 @@ export async function listLicensesWithStats(): Promise<LicenseWithStats[]> {
       created_at: r.created_at.toISOString(),
       session_count: Number(r.session_count),
       last_active: r.last_active ? (r.last_active as Date).toISOString() : null,
+      app_name: r.app_name ?? null,
+      brand_color: r.brand_color ?? null,
+      logo_url: r.logo_url ?? null,
     }));
   }
 
@@ -295,6 +319,9 @@ export async function listLicensesWithStats(): Promise<LicenseWithStats[]> {
       created_at: lic.created_at ?? new Date().toISOString(),
       session_count: totalSessions,
       last_active: lastActive,
+      app_name: lic.app_name ?? null,
+      brand_color: lic.brand_color ?? null,
+      logo_url: lic.logo_url ?? null,
     };
   });
 }

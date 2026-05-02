@@ -4,6 +4,8 @@ import { storage } from "@/lib/storage";
 import { BottomNav } from "@/components/BottomNav";
 import { Copy, Check, LogOut } from "lucide-react";
 import { motion } from "framer-motion";
+import { useEffect } from "react";
+import { applyCoachBranding } from "@/App";
 
 const TIER_COLORS: Record<string, { bg: string; text: string }> = {
   starter: { bg: "var(--ci-surface2)", text: "var(--ci-ink-dim)" },
@@ -19,9 +21,15 @@ export default function Profile() {
   const coach = storage.getCoach();
   const licenseKey = storage.getLicense() ?? "";
 
+  useEffect(() => {
+    applyCoachBranding();
+  }, []);
+
   const firstName = client?.name?.split(" ")[0] ?? "You";
   const tier = coach?.tier ?? "starter";
   const tierStyle = TIER_COLORS[tier] ?? TIER_COLORS.starter;
+  const appName = coach?.app_name || null;
+  const logoUrl = coach?.logo_url || null;
 
   const copyKey = async () => {
     await navigator.clipboard.writeText(licenseKey);
@@ -50,20 +58,34 @@ export default function Profile() {
     >
       {/* Profile header */}
       <div className="px-6 pt-12 pb-6 text-center">
+        {appName && (
+          <div
+            className="text-[10px] tracking-[0.3em] uppercase mb-4"
+            style={{ fontFamily: "var(--app-font-mono)", color: "var(--ci-gold)" }}
+          >
+            {appName}
+          </div>
+        )}
         <motion.div
-          className="w-18 h-18 rounded-full mx-auto mb-4 flex items-center justify-center text-3xl"
+          className="mx-auto mb-4 flex items-center justify-center overflow-hidden"
           style={{
-            background: "var(--ci-gold-light)",
+            background: logoUrl ? "transparent" : "var(--ci-gold-light)",
             color: "var(--ci-gold)",
             fontFamily: "var(--app-font-serif)",
             width: "72px",
             height: "72px",
+            borderRadius: logoUrl ? "12px" : "50%",
+            fontSize: logoUrl ? undefined : "1.875rem",
           }}
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 200, damping: 20 }}
         >
-          {firstName.charAt(0).toUpperCase()}
+          {logoUrl ? (
+            <img src={logoUrl} alt={appName ?? "Coach logo"} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+          ) : (
+            firstName.charAt(0).toUpperCase()
+          )}
         </motion.div>
 
         <h1

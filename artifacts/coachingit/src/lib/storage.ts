@@ -12,6 +12,9 @@ export interface CoachConfig {
   brand_voice: string;
   methodology: string;
   tier: string;
+  app_name?: string | null;
+  brand_color?: string | null;
+  logo_url?: string | null;
 }
 
 export interface Scores {

@@ -35,6 +35,9 @@ async function validateLicense(req: Request, res: Response, next: NextFunction):
       methodology: "Core Coaching",
       tier: "growth",
       active: true,
+      app_name: null,
+      brand_color: null,
+      logo_url: null,
     };
     return next();
   }
@@ -71,15 +74,32 @@ router.get("/health", (_req, res) => {
   });
 });
 
+router.get("/validate-license", validateLicense, (req, res) => {
+  const cfg = req.coachConfig!;
+  res.json({
+    valid: true,
+    coach: {
+      coach_name: cfg.coach_name,
+      niche: cfg.niche,
+      brand_voice: cfg.brand_voice,
+      methodology: cfg.methodology,
+      tier: cfg.tier,
+      app_name: cfg.app_name ?? null,
+      brand_color: cfg.brand_color ?? null,
+      logo_url: cfg.logo_url ?? null,
+    },
+  });
+});
+
 router.post("/admin/license", async (req, res) => {
-  const { name, niche, tier, brand_voice, methodology, admin_secret } = req.body as Record<string, string>;
+  const { name, niche, tier, brand_voice, methodology, admin_secret, app_name, brand_color, logo_url } = req.body as Record<string, string>;
   if (admin_secret !== MASTER_KEY) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
   const key = generateLicenseKey(name || "coach");
   try {
-    await createLicense(key, name, niche || "general", tier || "starter", brand_voice || "", methodology || "");
+    await createLicense(key, name, niche || "general", tier || "starter", brand_voice || "", methodology || "", app_name, brand_color, logo_url);
     res.json({ license_key: key, coach_name: name, tier: tier || "starter" });
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });

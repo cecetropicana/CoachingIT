@@ -10,6 +10,9 @@ export interface CoachConfig {
   methodology: string;
   active: boolean;
   created_at?: string;
+  app_name?: string | null;
+  brand_color?: string | null;
+  logo_url?: string | null;
 }
 
 export interface Session {
