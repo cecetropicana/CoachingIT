@@ -154,57 +154,88 @@ const CORE_CHECKS: { name: string; fn: CheckFn }[] = [
   },
 ];
 
+// AI calls can take 20-40s depending on NVIDIA Nemotron load
+const AI_TIMEOUT_MS = 45_000;
+
+async function fetchAI<T>(path: string, body: object): Promise<{ res: Response; body: T }> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-license-key": LICENSE_KEY },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+  });
+  const text = await res.text();
+  let parsed: T;
+  try { parsed = JSON.parse(text) as T; }
+  catch { parsed = text as unknown as T; }
+  return { res, body: parsed };
+}
+
+function isCleanText(reply: string): boolean {
+  const hasJson = /\{[\s\S]*"[^"]+"\s*:/.test(reply);
+  const hasFence = reply.includes("```");
+  const hasHeaders = /^#{1,4}\s/m.test(reply);
+  return !hasJson && !hasFence && !hasHeaders;
+}
+
+// ── All 4 AverNova coaching agents ──────────────────────────────────────────
 const AI_CHECKS: { name: string; fn: CheckFn }[] = [
   {
-    name: "AI /chat intake → clean text, no markdown",
+    name: "Agent [intake] → clean conversational text",
     fn: async () => {
-      const { res, body } = await fetchJSON<{ reply?: string; error?: string }>(`${API_BASE}/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-license-key": LICENSE_KEY },
-        body: JSON.stringify({ client_id: CLIENT_ID, message: "I want to become a better leader", agent: "intake" }),
+      const { res, body } = await fetchAI<{ reply?: string; error?: string }>("/chat", {
+        client_id: CLIENT_ID, message: "I want to become a more confident leader", agent: "intake",
       });
       if (!res.ok) return { ok: false, detail: body.error ?? `HTTP ${res.status}` };
       if (!body.reply) return { ok: false, detail: "No reply" };
-      const bad = /\{[\s\S]*"[^"]+"\s*:/.test(body.reply) || body.reply.includes("```") || /^#{1,4}\s/m.test(body.reply);
-      if (bad) return { ok: false, detail: `Dirty: ${body.reply.slice(0, 60)}` };
+      if (!isCleanText(body.reply)) return { ok: false, detail: `Dirty output: ${body.reply.slice(0, 60)}` };
       return { ok: true, detail: `${body.reply.length} chars, clean` };
     },
   },
   {
-    name: "AI /chat session → responds with content",
+    name: "Agent [session] → focused session response",
     fn: async () => {
-      const { res, body } = await fetchJSON<{ reply?: string; error?: string }>(`${API_BASE}/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-license-key": LICENSE_KEY },
-        body: JSON.stringify({ client_id: CLIENT_ID, message: "Energy is great today", agent: "session" }),
+      const { res, body } = await fetchAI<{ reply?: string; error?: string }>("/chat", {
+        client_id: CLIENT_ID, message: "My energy is good and I want to work on my communication", agent: "session",
       });
       if (!res.ok) return { ok: false, detail: body.error ?? `HTTP ${res.status}` };
       if (!body.reply || body.reply.length < 10) return { ok: false, detail: "Empty reply" };
+      if (!isCleanText(body.reply)) return { ok: false, detail: "Contains markdown" };
       return { ok: true, detail: `${body.reply.length} chars` };
     },
   },
   {
-    name: "AI /journal → returns analysis + valid scores",
+    name: "Agent [journal] → analysis + valid 0-100 scores",
     fn: async () => {
-      const { res, body } = await fetchJSON<{
+      const { res, body } = await fetchAI<{
         analysis?: string;
         scores?: { clarity?: number; momentum?: number; alignment?: number };
         error?: string;
-      }>(`${API_BASE}/journal`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-license-key": LICENSE_KEY },
-        body: JSON.stringify({
-          client_id: CLIENT_ID,
-          entry_text: "I struggled with focus today but got key things done. Feeling proud of small wins.",
-        }),
+      }>("/journal", {
+        client_id: CLIENT_ID,
+        entry_text: "I struggled with focus today but got key things done. Feeling proud of small wins.",
       });
       if (!res.ok) return { ok: false, detail: body.error ?? `HTTP ${res.status}` };
-      if (!body.analysis) return { ok: false, detail: "No analysis" };
-      if (!body.scores) return { ok: false, detail: "No scores" };
+      if (!body.analysis) return { ok: false, detail: "No analysis field" };
+      if (!body.scores) return { ok: false, detail: "No scores field" };
       const { clarity = -1, momentum = -1, alignment = -1 } = body.scores;
       const valid = [clarity, momentum, alignment].every(s => s >= 0 && s <= 100);
-      if (!valid) return { ok: false, detail: `Bad scores: ${JSON.stringify(body.scores)}` };
-      return { ok: true, detail: `c=${clarity} m=${momentum} a=${alignment}` };
+      if (!valid) return { ok: false, detail: `Invalid scores: ${JSON.stringify(body.scores)}` };
+      return { ok: true, detail: `clarity=${clarity} momentum=${momentum} alignment=${alignment}` };
+    },
+  },
+  {
+    name: "Agent [accountability] → plain-text next action",
+    fn: async () => {
+      const { res, body } = await fetchAI<{ reply?: string; error?: string }>("/chat", {
+        client_id: CLIENT_ID,
+        message: "I have been working on delegating better. Some progress, still defaulting to doing things myself.",
+        agent: "accountability",
+      });
+      if (!res.ok) return { ok: false, detail: body.error ?? `HTTP ${res.status}` };
+      if (!body.reply || body.reply.length < 10) return { ok: false, detail: "Empty reply" };
+      if (!isCleanText(body.reply)) return { ok: false, detail: "Contains markdown/JSON" };
+      return { ok: true, detail: `${body.reply.length} chars, clean` };
     },
   },
 ];
