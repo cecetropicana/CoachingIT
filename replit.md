@@ -57,9 +57,37 @@ pnpm workspace monorepo using TypeScript. Mobile-first React frontend (max-width
 | `/journal` | Journal | Write + AI analysis with pattern detection |
 | `/profile` | Profile | Coach config, license key copy, reset |
 
+### MCP Governance Interface (Averecion Governance Connection)
+
+CoachingIt exposes a full Model Context Protocol (MCP) server at `/mcp/governance` for connection by the Averecion Governance system.
+
+| Endpoint | Method | Auth | Description |
+|---|---|---|---|
+| `/mcp/governance/info` | GET | None | Discovery — server name, version, tool list |
+| `/mcp/governance` | POST | x-governance-secret | MCP initialize / tool call |
+| `/mcp/governance` | GET | x-governance-secret | SSE stream for active session |
+| `/mcp/governance` | DELETE | x-governance-secret | Close MCP session |
+
+**Auth**: `x-governance-secret: <MASTER_SECRET>` header required on all MCP requests.
+
+**MCP tools exposed:**
+
+| Tool | Description |
+|---|---|
+| `list_agents` | All 4 registered AverNova agents with roles and live health status |
+| `get_platform_health` | Full monitor cycle data — pass/fail checks, restart history, cycle count |
+| `get_audit_log` | Timestamped governance event stream from platform monitor (up to 500 events) |
+| `list_licenses` | All coach licenses with session counts, tiers, branding config |
+| `get_client_activity` | Per-client scores (clarity/momentum/alignment) and session/journal counts for a license |
+
+**Protocol**: MCP Streamable HTTP (2024-11-05). Client must send `Accept: application/json, text/event-stream`.
+
+**Implementation**: `artifacts/api-server/src/mcp-governance.ts`
+
 ### Key Files
 
 - `artifacts/api-server/src/routes/coaching.ts` — all API routes
+- `artifacts/api-server/src/mcp-governance.ts` — MCP governance server (Averecion connection)
 - `artifacts/api-server/src/lib/nemotron.ts` — NVIDIA API client + system prompts
 - `artifacts/api-server/src/lib/dbHelpers.ts` — DB/memory storage helpers
 - `artifacts/api-server/src/lib/coachStore.ts` — in-memory store
