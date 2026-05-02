@@ -58,6 +58,10 @@ async function validateLicense(req: Request, res: Response, next: NextFunction):
   }
 }
 
+router.get("/healthz", (_req, res) => {
+  res.redirect(301, "/api/health");
+});
+
 router.get("/health", (_req, res) => {
   res.json({
     status: "ok",

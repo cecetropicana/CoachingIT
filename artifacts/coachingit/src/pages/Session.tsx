@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRoute } from "wouter";
 import { storage } from "@/lib/storage";
-import { sendChat } from "@/lib/api";
+import { useSendChat } from "@workspace/api-client-react";
 import { BottomNav } from "@/components/BottomNav";
 import { TypingIndicator } from "@/components/TypingIndicator";
 import { motion } from "framer-motion";
@@ -31,7 +31,7 @@ const AGENT_CONFIG: Record<Agent, { title: string; sub: string }> = {
 
 function getOpeningMessage(agent: Agent, name: string, niche: string): string {
   if (agent === "intake")
-    return `Hi ${name}! I'm here to do a brief intake so I understand where you are in your ${niche} journey. This will take just a few minutes. What's feeling most alive for you right now — what are you working toward?`;
+    return `Hi ${name}! I'm here to do a brief intake so I understand where you are in your ${niche} journey. What's feeling most alive for you right now — what are you working toward?`;
   if (agent === "session")
     return `Welcome back, ${name}. How are you showing up today — where's your energy?`;
   return `Let's take stock, ${name}. What have you been working on, and where do you feel momentum?`;
@@ -51,9 +51,12 @@ export default function Session() {
     { role: "ai", text: getOpeningMessage(agent, firstName, niche) },
   ]);
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const sendChat = useSendChat({
+    request: { headers: { "x-license-key": licenseKey } },
+  });
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -61,38 +64,45 @@ export default function Session() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, loading, scrollToBottom]);
+  }, [messages, sendChat.isPending, scrollToBottom]);
 
-  const handleSend = useCallback(async () => {
+  const handleSend = useCallback(() => {
     const text = input.trim();
-    if (!text || loading) return;
+    if (!text || sendChat.isPending) return;
     if (!client?.clientId) return;
 
     setInput("");
     setMessages(prev => [...prev, { role: "user", text }]);
-    setLoading(true);
 
-    try {
-      const result = await sendChat(licenseKey, client.clientId, text, agent);
-      setMessages(prev => [...prev, { role: "ai", text: result.reply }]);
-
-      const progress = storage.getProgress();
-      progress[agent] = Math.min((progress[agent] ?? 0) + 15, 100);
-      storage.setProgress(progress);
-    } catch (err) {
-      setMessages(prev => [
-        ...prev,
-        { role: "ai", text: "Something went wrong. Please try again." },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  }, [input, loading, client, licenseKey, agent]);
+    sendChat.mutate(
+      {
+        data: {
+          client_id: client.clientId,
+          message: text,
+          agent,
+        },
+      },
+      {
+        onSuccess: (result) => {
+          setMessages(prev => [...prev, { role: "ai", text: result.reply }]);
+          const progress = storage.getProgress();
+          progress[agent] = Math.min((progress[agent] ?? 0) + 15, 100);
+          storage.setProgress(progress);
+        },
+        onError: () => {
+          setMessages(prev => [
+            ...prev,
+            { role: "ai", text: "Something went wrong. Please try again." },
+          ]);
+        },
+      }
+    );
+  }, [input, sendChat, client, agent]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      void handleSend();
+      handleSend();
     }
     const el = e.currentTarget;
     el.style.height = "auto";
@@ -104,7 +114,6 @@ export default function Session() {
       className="flex flex-col h-screen max-w-[430px] mx-auto"
       style={{ background: "var(--ci-bg)" }}
     >
-      {/* Header */}
       <div className="px-6 pt-12 pb-4 flex-shrink-0">
         <h1
           className="text-[26px] mb-1"
@@ -120,12 +129,11 @@ export default function Session() {
         </p>
       </div>
 
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 flex flex-col gap-3 pb-4">
         {messages.map((msg, i) => (
           <motion.div
             key={i}
-            className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"} bubble-enter`}
+            className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
@@ -154,7 +162,7 @@ export default function Session() {
           </motion.div>
         ))}
 
-        {loading && (
+        {sendChat.isPending && (
           <div className="flex justify-start">
             <TypingIndicator />
           </div>
@@ -162,7 +170,6 @@ export default function Session() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input bar */}
       <div
         className="flex-shrink-0 flex gap-2.5 px-4 py-3 border-t"
         style={{
@@ -193,13 +200,13 @@ export default function Session() {
         />
         <button
           data-testid="button-send"
-          onClick={() => void handleSend()}
-          disabled={loading || !input.trim()}
+          onClick={handleSend}
+          disabled={sendChat.isPending || !input.trim()}
           className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 self-end"
           style={{
-            background: loading || !input.trim() ? "rgba(26,22,18,0.3)" : "var(--ci-ink)",
+            background: sendChat.isPending || !input.trim() ? "rgba(26,22,18,0.3)" : "var(--ci-ink)",
             color: "white",
-            cursor: loading || !input.trim() ? "not-allowed" : "pointer",
+            cursor: sendChat.isPending || !input.trim() ? "not-allowed" : "pointer",
           }}
         >
           <Send size={16} />

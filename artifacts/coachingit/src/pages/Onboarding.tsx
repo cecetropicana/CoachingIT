@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { v4 as uuidv4 } from "uuid";
 import { storage } from "@/lib/storage";
-import { sendChat } from "@/lib/api";
-import { motion, AnimatePresence } from "framer-motion";
+import { useSendChat } from "@workspace/api-client-react";
+import { motion } from "framer-motion";
 
 const NICHES = [
   { value: "career", label: "Career" },
@@ -26,52 +26,67 @@ export default function Onboarding() {
   const [, setLocation] = useLocation();
   const [step, setStep] = useState<Step>("form");
   const [licenseKey, setLicenseKey] = useState("");
+  const [clientId, setClientId] = useState(() => uuidv4());
   const [clientName, setClientName] = useState("");
   const [niche, setNiche] = useState("career");
   const [error, setError] = useState("");
   const [loadingStep, setLoadingStep] = useState(0);
 
+  const sendChat = useSendChat();
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!licenseKey.trim() || !clientName.trim()) {
+    const key = licenseKey.trim();
+    const name = clientName.trim();
+    if (!key || !name || !clientId.trim()) {
       setError("Please fill in all fields.");
       return;
     }
     setError("");
     setStep("loading");
 
-    const clientId = uuidv4();
-
     try {
-      for (let i = 0; i < LOADING_STEPS.length; i++) {
+      for (let i = 0; i < LOADING_STEPS.length - 1; i++) {
         setLoadingStep(i);
         await new Promise(r => setTimeout(r, 600));
       }
 
-      const reply = await sendChat(
-        licenseKey.trim(),
-        clientId,
-        `Hi, I'm ${clientName.trim()}, ready to start.`,
-        "intake"
-      );
-
-      storage.setLicense(licenseKey.trim());
-      storage.setClient({ name: clientName.trim(), clientId, niche });
-      storage.setCoach({
-        coach_name: "Your Coach",
-        niche,
-        brand_voice: "warm and direct",
-        methodology: "Core Coaching",
-        tier: "growth",
+      await new Promise<void>((resolve, reject) => {
+        sendChat.mutate(
+          {
+            data: {
+              client_id: clientId,
+              message: `Hi, I'm ${name}, ready to start.`,
+              agent: "intake",
+            },
+          },
+          {
+            onSuccess: () => {
+              storage.setLicense(key);
+              storage.setClient({ name, clientId, niche });
+              storage.setCoach({
+                coach_name: "Your Coach",
+                niche,
+                brand_voice: "warm and direct",
+                methodology: "Core Coaching",
+                tier: "growth",
+              });
+              storage.setScores({ clarity: 50, momentum: 50, alignment: 50 });
+              setLoadingStep(LOADING_STEPS.length - 1);
+              resolve();
+            },
+            onError: (err) => {
+              reject(err);
+            },
+          }
+        );
       });
-      storage.setScores({ clarity: 50, momentum: 50, alignment: 50 });
-
-      void reply;
 
       setLocation("/home");
     } catch (err) {
       setStep("form");
-      setError((err as Error).message || "Could not connect. Check your license key.");
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || "Could not connect. Check your license key.");
     }
   }
 
@@ -139,7 +154,7 @@ export default function Onboarding() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
     >
-      <div className="flex flex-col gap-7 px-7 pt-14 pb-8 flex-1">
+      <div className="flex flex-col gap-6 px-7 pt-12 pb-8 flex-1">
         <div>
           <div
             className="text-[10px] tracking-[0.3em] uppercase mb-3"
@@ -148,21 +163,21 @@ export default function Onboarding() {
             Averecíon Corp
           </div>
           <h1
-            className="text-[40px] leading-[1.1] mb-3"
+            className="text-[38px] leading-[1.1] mb-3"
             style={{ fontFamily: "var(--app-font-serif)" }}
           >
             Your private<br />
             <em style={{ color: "var(--ci-gold)", fontStyle: "italic" }}>coaching space</em>
           </h1>
           <p
-            className="text-[15px] leading-relaxed"
+            className="text-[14px] leading-relaxed"
             style={{ color: "rgba(255,255,255,0.6)" }}
           >
             Powered by NVIDIA Nemotron. Enter your coach's license key to begin.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form onSubmit={e => void handleSubmit(e)} className="flex flex-col gap-4">
           <div>
             <div
               className="text-[9px] tracking-[0.2em] uppercase mb-1.5"
@@ -191,6 +206,37 @@ export default function Onboarding() {
               style={{ color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)" }}
             >
               Use "dev-license" to try the demo
+            </p>
+          </div>
+
+          <div>
+            <div
+              className="text-[9px] tracking-[0.2em] uppercase mb-1.5"
+              style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.4)" }}
+            >
+              Client ID
+            </div>
+            <input
+              data-testid="input-client-id"
+              type="text"
+              value={clientId}
+              onChange={e => setClientId(e.target.value)}
+              placeholder="your-unique-client-id"
+              className="w-full rounded-[10px] px-4 py-3 text-[13px] outline-none transition-all"
+              style={{
+                background: "rgba(255,255,255,0.07)",
+                border: "1px solid rgba(255,255,255,0.12)",
+                color: "white",
+                fontFamily: "var(--app-font-mono)",
+              }}
+              onFocus={e => (e.currentTarget.style.borderColor = "rgba(196,147,63,0.6)")}
+              onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)")}
+            />
+            <p
+              className="mt-1 text-[10px]"
+              style={{ color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)" }}
+            >
+              Auto-generated — change if you already have an ID
             </p>
           </div>
 
@@ -262,17 +308,17 @@ export default function Onboarding() {
           <button
             data-testid="button-submit-onboarding"
             type="submit"
-            className="w-full py-4 rounded-[12px] font-semibold text-[15px] transition-all duration-200 mt-2"
+            disabled={sendChat.isPending}
+            className="w-full py-4 rounded-[12px] font-semibold text-[15px] transition-all duration-200 mt-1"
             style={{
-              background: "var(--ci-gold)",
+              background: sendChat.isPending ? "rgba(196,147,63,0.5)" : "var(--ci-gold)",
               color: "var(--ci-ink)",
               fontFamily: "var(--app-font-sans)",
               letterSpacing: "0.3px",
+              cursor: sendChat.isPending ? "not-allowed" : "pointer",
             }}
-            onMouseEnter={e => (e.currentTarget.style.background = "#d4a34f")}
-            onMouseLeave={e => (e.currentTarget.style.background = "var(--ci-gold)")}
           >
-            Begin Session
+            {sendChat.isPending ? "Connecting..." : "Begin Session"}
           </button>
         </form>
       </div>

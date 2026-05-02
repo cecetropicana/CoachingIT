@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { storage } from "@/lib/storage";
-import { analyzeJournal } from "@/lib/api";
+import { useAnalyzeJournal } from "@workspace/api-client-react";
 import { BottomNav } from "@/components/BottomNav";
 import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles } from "lucide-react";
@@ -13,37 +13,45 @@ interface Analysis {
 
 export default function Journal() {
   const [entryText, setEntryText] = useState("");
-  const [loading, setLoading] = useState(false);
   const [analyses, setAnalyses] = useState<Analysis[]>([]);
   const [error, setError] = useState("");
 
   const licenseKey = storage.getLicense() ?? "dev-license";
   const client = storage.getClient();
 
-  const handleAnalyze = async () => {
+  const analyzeJournal = useAnalyzeJournal({
+    request: { headers: { "x-license-key": licenseKey } },
+  });
+
+  const handleAnalyze = () => {
     const text = entryText.trim();
     if (!text) {
       setError("Write something first.");
       return;
     }
     if (!client?.clientId) return;
-
     setError("");
-    setLoading(true);
 
-    try {
-      const result = await analyzeJournal(licenseKey, client.clientId, text);
-      setAnalyses(prev => [result, ...prev]);
-      setEntryText("");
-
-      if (result.scores) {
-        storage.setScores(result.scores);
+    analyzeJournal.mutate(
+      {
+        data: {
+          client_id: client.clientId,
+          entry_text: text,
+        },
+      },
+      {
+        onSuccess: (result) => {
+          setAnalyses(prev => [result as Analysis, ...prev]);
+          setEntryText("");
+          if ((result as Analysis).scores) {
+            storage.setScores((result as Analysis).scores);
+          }
+        },
+        onError: (err) => {
+          setError(err instanceof Error ? err.message : "Analysis failed. Try again.");
+        },
       }
-    } catch (err) {
-      setError((err as Error).message || "Analysis failed. Try again.");
-    } finally {
-      setLoading(false);
-    }
+    );
   };
 
   return (
@@ -51,7 +59,6 @@ export default function Journal() {
       className="flex flex-col min-h-screen max-w-[430px] mx-auto pb-24 screen-enter"
       style={{ background: "var(--ci-bg)" }}
     >
-      {/* Header */}
       <div className="px-6 pt-12 pb-5">
         <div
           className="text-[11px] tracking-[0.25em] uppercase mb-1"
@@ -73,7 +80,6 @@ export default function Journal() {
         </p>
       </div>
 
-      {/* Writing pad */}
       <div
         className="mx-6 mb-4 rounded-2xl p-5"
         style={{ background: "var(--ci-surface)", boxShadow: "var(--shadow)" }}
@@ -98,22 +104,21 @@ export default function Journal() {
         </div>
       </div>
 
-      {/* Actions */}
       <div className="px-6 mb-6 flex gap-3">
         <button
           data-testid="button-analyze"
-          onClick={() => void handleAnalyze()}
-          disabled={loading || !entryText.trim()}
+          onClick={handleAnalyze}
+          disabled={analyzeJournal.isPending || !entryText.trim()}
           className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl font-semibold text-[14px] transition-all duration-200"
           style={{
-            background: loading || !entryText.trim() ? "rgba(26,22,18,0.2)" : "var(--ci-ink)",
-            color: loading || !entryText.trim() ? "var(--ci-ink-dim)" : "white",
+            background: analyzeJournal.isPending || !entryText.trim() ? "rgba(26,22,18,0.2)" : "var(--ci-ink)",
+            color: analyzeJournal.isPending || !entryText.trim() ? "var(--ci-ink-dim)" : "white",
             fontFamily: "var(--app-font-sans)",
-            cursor: loading || !entryText.trim() ? "not-allowed" : "pointer",
+            cursor: analyzeJournal.isPending || !entryText.trim() ? "not-allowed" : "pointer",
           }}
         >
           <Sparkles size={16} />
-          {loading ? "Analyzing..." : "Analyze Entry"}
+          {analyzeJournal.isPending ? "Analyzing..." : "Analyze Entry"}
         </button>
       </div>
 
@@ -130,7 +135,6 @@ export default function Journal() {
         </div>
       )}
 
-      {/* Analysis cards */}
       <AnimatePresence>
         {analyses.map((result, i) => (
           <motion.div
@@ -159,7 +163,6 @@ export default function Journal() {
               {result.analysis}
             </p>
 
-            {/* Score pills */}
             <div className="flex flex-wrap gap-2 mb-4">
               {[
                 { key: "clarity", bg: "var(--ci-gold-light)", text: "#8a6020" },
@@ -182,7 +185,6 @@ export default function Journal() {
               ))}
             </div>
 
-            {/* Patterns */}
             {result.patterns.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 {result.patterns.map((p, j) => (

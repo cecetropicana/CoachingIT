@@ -15,7 +15,7 @@ tags:
   - name: admin
     description: Admin operations
 paths:
-  /healthz:
+  /health:
     get:
       operationId: healthCheck
       tags: [health]
