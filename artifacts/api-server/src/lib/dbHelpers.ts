@@ -299,6 +299,68 @@ export async function listLicensesWithStats(): Promise<LicenseWithStats[]> {
   });
 }
 
+export interface ClientWithStats {
+  client_id: string;
+  session_count: number;
+  last_active: string | null;
+  journal_count: number;
+  clarity: number;
+  momentum: number;
+  alignment: number;
+}
+
+export async function listClientsByLicense(licenseKey: string): Promise<ClientWithStats[]> {
+  if (USE_DB) {
+    const db = await getDb();
+    const { clientSessionsTable, journalEntriesTable } = await getSchema();
+    const rows = await db
+      .select({
+        client_id: clientSessionsTable.clientId,
+        session_count: clientSessionsTable.sessionCount,
+        last_active: clientSessionsTable.lastActive,
+        scores: clientSessionsTable.scores,
+        journal_count: sql<number>`cast(count(${journalEntriesTable.sessionId}) as int)`,
+      })
+      .from(clientSessionsTable)
+      .leftJoin(journalEntriesTable, eq(clientSessionsTable.id, journalEntriesTable.sessionId))
+      .where(eq(clientSessionsTable.licenseKey, licenseKey))
+      .groupBy(
+        clientSessionsTable.id,
+        clientSessionsTable.clientId,
+        clientSessionsTable.sessionCount,
+        clientSessionsTable.lastActive,
+        clientSessionsTable.scores
+      )
+      .orderBy(desc(clientSessionsTable.lastActive));
+
+    return rows.map((r) => {
+      const scores = (r.scores ?? {}) as { clarity?: number; momentum?: number; alignment?: number };
+      return {
+        client_id: r.client_id,
+        session_count: r.session_count ?? 0,
+        last_active: r.last_active ? (r.last_active as Date).toISOString() : null,
+        journal_count: Number(r.journal_count),
+        clarity: scores.clarity ?? 50,
+        momentum: scores.momentum ?? 50,
+        alignment: scores.alignment ?? 50,
+      };
+    });
+  }
+
+  const sessions = Object.values(memStore.sessions).filter(
+    (s) => s.license_key === licenseKey
+  );
+  return sessions.map((s) => ({
+    client_id: s.client_id,
+    session_count: s.session_count ?? 0,
+    last_active: null,
+    journal_count: (memStore.journalEntries[s.id] ?? []).length,
+    clarity: s.scores?.clarity ?? 50,
+    momentum: s.scores?.momentum ?? 50,
+    alignment: s.scores?.alignment ?? 50,
+  }));
+}
+
 export async function saveJournalEntry(
   sessionId: string,
   entryText: string,

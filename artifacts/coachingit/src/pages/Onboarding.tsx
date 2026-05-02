@@ -1,9 +1,14 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { v4 as uuidv4 } from "uuid";
 import { storage } from "@/lib/storage";
 import { useSendChat } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
+
+const getBase = () => {
+  const base = import.meta.env.BASE_URL as string;
+  return base.endsWith("/") ? base : base + "/";
+};
 
 const NICHES = [
   { value: "career", label: "Career" },
@@ -37,6 +42,22 @@ export default function Onboarding() {
   const [niche, setNiche] = useState("career");
   const [error, setError] = useState("");
   const [loadingStep, setLoadingStep] = useState(0);
+  const [branding, setBranding] = useState<{ coach_name: string; niche: string } | null>(null);
+  const brandingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const key = licenseKey.trim();
+    setBranding(null);
+    if (!key) return;
+    if (brandingTimer.current) clearTimeout(brandingTimer.current);
+    brandingTimer.current = setTimeout(() => {
+      void fetch(`${getBase()}api/branding?license_key=${encodeURIComponent(key)}`)
+        .then(r => r.ok ? r.json() as Promise<{ coach_name: string; niche: string }> : Promise.reject())
+        .then(data => setBranding(data))
+        .catch(() => setBranding(null));
+    }, 500);
+    return () => { if (brandingTimer.current) clearTimeout(brandingTimer.current); };
+  }, [licenseKey]);
 
   const sendChat = useSendChat({
     request: { headers: { "x-license-key": licenseKey } },
@@ -267,10 +288,10 @@ export default function Onboarding() {
                   <span style={{ fontSize: "14px" }}>←</span> Back
                 </button>
                 <h2 className="text-[28px] leading-tight mb-1" style={{ fontFamily: "var(--app-font-serif)", color: "white" }}>
-                  Let's get you set up
+                  {branding ? `Joining ${branding.coach_name}'s space` : "Let's get you set up"}
                 </h2>
                 <p className="text-[13px]" style={{ color: "rgba(255,255,255,0.45)", fontFamily: "var(--app-font-sans)" }}>
-                  Enter your coach's license key and a few details.
+                  {branding ? `${branding.niche.charAt(0).toUpperCase() + branding.niche.slice(1)} coaching · powered by AverNova` : "Enter your coach's license key and a few details."}
                 </p>
               </div>
 
@@ -286,6 +307,23 @@ export default function Onboarding() {
                     onFocus={e => (e.currentTarget.style.borderColor = "rgba(196,147,63,0.55)")}
                     onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)")}
                   />
+                  <AnimatePresence>
+                    {branding && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2 }}
+                        className="flex items-center gap-2 mt-2 px-3 py-1.5 rounded-lg"
+                        style={{ background: "rgba(58,125,94,0.12)", border: "1px solid rgba(58,125,94,0.3)" }}
+                      >
+                        <span style={{ color: "var(--ci-green)", fontSize: 10 }}>✓</span>
+                        <span style={{ fontFamily: "var(--app-font-mono)", fontSize: 11, color: "rgba(255,255,255,0.6)" }}>
+                          Coach verified — <strong style={{ color: "white" }}>{branding.coach_name}</strong>
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </Field>
 
                 <Field label="Your Name">

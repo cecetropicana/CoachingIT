@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { getLicense, getOrCreateSession, getHistory, saveMessages, getPriorJournalEntries, saveJournalEntry, createLicense, listLicensesWithStats } from "../lib/dbHelpers.js";
+import { getLicense, getOrCreateSession, getHistory, saveMessages, getPriorJournalEntries, saveJournalEntry, createLicense, listLicensesWithStats, listClientsByLicense } from "../lib/dbHelpers.js";
 import { callNemotron, buildSystemPrompt, NVIDIA_MODEL } from "../lib/nemotron.js";
 import { generateLicenseKey } from "../lib/coachStore.js";
 import type { CoachConfig } from "../lib/coachStore.js";
@@ -95,6 +95,47 @@ router.get("/admin/licenses", async (req, res) => {
   try {
     const licenses = await listLicensesWithStats();
     res.json(licenses);
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.get("/branding", async (req, res) => {
+  const { license_key } = req.query as { license_key?: string };
+  if (!license_key) {
+    res.status(400).json({ error: "license_key required" });
+    return;
+  }
+  if (license_key === "dev-license" && ALLOW_DEV_LICENSE) {
+    res.json({ coach_name: "Demo Coach", niche: "career" });
+    return;
+  }
+  try {
+    const lic = await getLicense(license_key);
+    if (!lic || !lic.active) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.json({ coach_name: lic.coach_name, niche: lic.niche });
+  } catch {
+    res.status(500).json({ error: "Lookup failed" });
+  }
+});
+
+router.get("/admin/clients", async (req, res) => {
+  const adminSecret = req.headers["x-admin-secret"] as string | undefined;
+  if (adminSecret !== MASTER_KEY) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+  const { license_key } = req.query as { license_key?: string };
+  if (!license_key) {
+    res.status(400).json({ error: "license_key required" });
+    return;
+  }
+  try {
+    const clients = await listClientsByLicense(license_key);
+    res.json(clients);
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
   }
