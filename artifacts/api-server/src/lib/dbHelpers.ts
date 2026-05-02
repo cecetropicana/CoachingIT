@@ -1,6 +1,19 @@
-import { eq, and, asc, desc, sql } from "drizzle-orm";
+import { eq, and, asc, desc, sql, max } from "drizzle-orm";
 import { memStore, type CoachConfig, type Session, type ChatMessage } from "./coachStore.js";
 import { randomUUID } from "crypto";
+
+export interface LicenseWithStats {
+  license_key: string;
+  coach_name: string;
+  niche: string;
+  tier: string;
+  brand_voice: string;
+  methodology: string;
+  active: boolean;
+  created_at: string;
+  session_count: number;
+  last_active: string | null;
+}
 
 const USE_DB = !!process.env["DATABASE_URL"];
 
@@ -77,6 +90,7 @@ export async function createLicense(
       brand_voice,
       methodology,
       active: true,
+      created_at: new Date().toISOString(),
     };
   }
 }
@@ -212,6 +226,77 @@ export async function getPriorJournalEntries(
   }
   const entries = memStore.journalEntries[sessionId] ?? [];
   return entries.slice(-limit).map((e) => e.entry_text.slice(0, 150));
+}
+
+export async function listLicensesWithStats(): Promise<LicenseWithStats[]> {
+  if (USE_DB) {
+    const db = await getDb();
+    const { coachLicensesTable, clientSessionsTable } = await getSchema();
+    const rows = await db
+      .select({
+        license_key: coachLicensesTable.licenseKey,
+        coach_name: coachLicensesTable.coachName,
+        niche: coachLicensesTable.niche,
+        tier: coachLicensesTable.tier,
+        brand_voice: coachLicensesTable.brandVoice,
+        methodology: coachLicensesTable.methodology,
+        active: coachLicensesTable.active,
+        created_at: coachLicensesTable.createdAt,
+        session_count: sql<number>`coalesce(sum(${clientSessionsTable.sessionCount}), 0)`,
+        last_active: max(clientSessionsTable.lastActive),
+      })
+      .from(coachLicensesTable)
+      .leftJoin(clientSessionsTable, eq(coachLicensesTable.licenseKey, clientSessionsTable.licenseKey))
+      .groupBy(
+        coachLicensesTable.id,
+        coachLicensesTable.licenseKey,
+        coachLicensesTable.coachName,
+        coachLicensesTable.niche,
+        coachLicensesTable.tier,
+        coachLicensesTable.brandVoice,
+        coachLicensesTable.methodology,
+        coachLicensesTable.active,
+        coachLicensesTable.createdAt,
+      )
+      .orderBy(desc(coachLicensesTable.createdAt));
+    return rows.map((r) => ({
+      license_key: r.license_key,
+      coach_name: r.coach_name,
+      niche: r.niche,
+      tier: r.tier,
+      brand_voice: r.brand_voice,
+      methodology: r.methodology,
+      active: r.active,
+      created_at: r.created_at.toISOString(),
+      session_count: Number(r.session_count),
+      last_active: r.last_active ? (r.last_active as Date).toISOString() : null,
+    }));
+  }
+
+  return Object.values(memStore.licenses).map((lic) => {
+    const sessions = Object.values(memStore.sessions).filter(
+      (s) => s.license_key === lic.license_key
+    );
+    const totalSessions = sessions.reduce((acc, s) => acc + (s.session_count ?? 0), 0);
+    const lastActiveDates = sessions
+      .map((s) => (s as Session & { last_active?: string }).last_active)
+      .filter(Boolean) as string[];
+    const lastActive = lastActiveDates.length > 0
+      ? lastActiveDates.sort().at(-1) ?? null
+      : null;
+    return {
+      license_key: lic.license_key,
+      coach_name: lic.coach_name,
+      niche: lic.niche,
+      tier: lic.tier,
+      brand_voice: lic.brand_voice,
+      methodology: lic.methodology,
+      active: lic.active,
+      created_at: lic.created_at ?? new Date().toISOString(),
+      session_count: totalSessions,
+      last_active: lastActive,
+    };
+  });
 }
 
 export async function saveJournalEntry(

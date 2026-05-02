@@ -9,6 +9,7 @@ export interface CoachConfig {
   brand_voice: string;
   methodology: string;
   active: boolean;
+  created_at?: string;
 }
 
 export interface Session {

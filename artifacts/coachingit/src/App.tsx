@@ -8,6 +8,7 @@ import Home from "@/pages/Home";
 import Session from "@/pages/Session";
 import Journal from "@/pages/Journal";
 import Profile from "@/pages/Profile";
+import Admin from "@/pages/Admin";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -41,6 +42,7 @@ function Router() {
       <Route path="/profile">
         {() => <AuthGuard component={Profile} />}
       </Route>
+      <Route path="/admin" component={Admin} />
       <Route component={NotFound} />
     </Switch>
   );

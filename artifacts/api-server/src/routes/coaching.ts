@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { getLicense, getOrCreateSession, getHistory, saveMessages, getPriorJournalEntries, saveJournalEntry, createLicense } from "../lib/dbHelpers.js";
+import { getLicense, getOrCreateSession, getHistory, saveMessages, getPriorJournalEntries, saveJournalEntry, createLicense, listLicensesWithStats } from "../lib/dbHelpers.js";
 import { callNemotron, buildSystemPrompt, NVIDIA_MODEL } from "../lib/nemotron.js";
 import { generateLicenseKey } from "../lib/coachStore.js";
 import type { CoachConfig } from "../lib/coachStore.js";
@@ -81,6 +81,20 @@ router.post("/admin/license", async (req, res) => {
   try {
     await createLicense(key, name, niche || "general", tier || "starter", brand_voice || "", methodology || "");
     res.json({ license_key: key, coach_name: name, tier: tier || "starter" });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.get("/admin/licenses", async (req, res) => {
+  const adminSecret = req.headers["x-admin-secret"] as string | undefined;
+  if (adminSecret !== MASTER_KEY) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+  try {
+    const licenses = await listLicensesWithStats();
+    res.json(licenses);
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
   }
