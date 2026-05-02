@@ -158,12 +158,6 @@ export default function Onboarding() {
     >
       <div className="flex flex-col gap-6 px-7 pt-12 pb-8 flex-1">
         <div>
-          <div
-            className="text-[10px] tracking-[0.3em] uppercase mb-3"
-            style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.4)" }}
-          >
-            Averecíon Corp
-          </div>
           <h1
             className="text-[38px] leading-[1.1] mb-3"
             style={{ fontFamily: "var(--app-font-serif)" }}
@@ -333,7 +327,7 @@ export default function Onboarding() {
           fontFamily: "var(--app-font-mono)",
         }}
       >
-        Powered by NVIDIA Nemotron &middot; Averecíon Corp
+        Powered by NVIDIA Nemotron &middot; AverNova
       </div>
     </motion.div>
   );
