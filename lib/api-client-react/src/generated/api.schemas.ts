@@ -81,6 +81,43 @@ export interface CreateLicenseResponse {
   tier: string;
 }
 
+export type HistoryMessageRole =
+  (typeof HistoryMessageRole)[keyof typeof HistoryMessageRole];
+
+export const HistoryMessageRole = {
+  user: "user",
+  ai: "ai",
+} as const;
+
+export interface HistoryMessage {
+  role: HistoryMessageRole;
+  text: string;
+}
+
+export interface HistoryResponse {
+  messages: HistoryMessage[];
+}
+
 export interface ErrorResponse {
   error: string;
 }
+
+export type GetHistoryParams = {
+  /**
+   * Unique client identifier
+   */
+  client_id: string;
+  /**
+   * Which coaching agent
+   */
+  agent: GetHistoryAgent;
+};
+
+export type GetHistoryAgent =
+  (typeof GetHistoryAgent)[keyof typeof GetHistoryAgent];
+
+export const GetHistoryAgent = {
+  intake: "intake",
+  session: "session",
+  accountability: "accountability",
+} as const;

@@ -88,6 +88,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /history:
+    get:
+      operationId: getHistory
+      tags: [coaching]
+      summary: Get conversation history for a client and agent
+      parameters:
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Unique client identifier
+        - name: agent
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [intake, session, accountability]
+          description: Which coaching agent
+      responses:
+        "200":
+          description: Conversation history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /admin/license:
     post:
       operationId: createLicense
@@ -227,6 +265,26 @@ components:
         - license_key
         - coach_name
         - tier
+    HistoryMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, ai]
+        text:
+          type: string
+      required:
+        - role
+        - text
+    HistoryResponse:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryMessage"
+      required:
+        - messages
     ErrorResponse:
       type: object
       properties:

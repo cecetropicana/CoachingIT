@@ -57,6 +57,25 @@ export const AnalyzeJournalResponse = zod.object({
 });
 
 /**
+ * @summary Get conversation history for a client and agent
+ */
+export const GetHistoryQueryParams = zod.object({
+  client_id: zod.coerce.string().describe("Unique client identifier"),
+  agent: zod
+    .enum(["intake", "session", "accountability"])
+    .describe("Which coaching agent"),
+});
+
+export const GetHistoryResponse = zod.object({
+  messages: zod.array(
+    zod.object({
+      role: zod.enum(["user", "ai"]),
+      text: zod.string(),
+    }),
+  ),
+});
+
+/**
  * @summary Generate a new coach license key
  */
 export const CreateLicenseBody = zod.object({

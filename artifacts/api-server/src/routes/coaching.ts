@@ -100,6 +100,27 @@ router.get("/admin/licenses", async (req, res) => {
   }
 });
 
+router.get("/history", validateLicense, async (req, res) => {
+  const { client_id, agent } = req.query as { client_id?: string; agent?: string };
+
+  if (!client_id || !agent) {
+    res.status(400).json({ error: "client_id and agent are required" });
+    return;
+  }
+
+  try {
+    const session = await getOrCreateSession(req.licenseKey!, client_id);
+    const history = await getHistory(session.id, agent);
+    const messages = history.map((m) => ({
+      role: m.role === "assistant" ? "ai" : m.role,
+      text: m.content,
+    }));
+    res.json({ messages });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 router.post("/chat", validateLicense, async (req, res) => {
   const { client_id, message, agent = "session" } = req.body as {
     client_id: string;

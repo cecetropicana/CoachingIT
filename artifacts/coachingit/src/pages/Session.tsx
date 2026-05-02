@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRoute } from "wouter";
 import { storage } from "@/lib/storage";
-import { useSendChat } from "@workspace/api-client-react";
+import { useSendChat, useGetHistory } from "@workspace/api-client-react";
 import { BottomNav } from "@/components/BottomNav";
 import { TypingIndicator } from "@/components/TypingIndicator";
 import { motion } from "framer-motion";
@@ -47,9 +47,8 @@ export default function Session() {
   const firstName = client?.name?.split(" ")[0] ?? "there";
   const niche = storage.getCoach()?.niche ?? client?.niche ?? "general";
 
-  const [messages, setMessages] = useState<Message[]>([
-    { role: "ai", text: getOpeningMessage(agent, firstName, niche) },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [input, setInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -58,13 +57,35 @@ export default function Session() {
     request: { headers: { "x-license-key": licenseKey } },
   });
 
+  const historyQuery = useGetHistory(
+    { client_id: client?.clientId ?? "", agent: agent as "intake" | "session" | "accountability" },
+    { request: { headers: { "x-license-key": licenseKey } }, query: { enabled: !!client?.clientId } }
+  );
+
+  useEffect(() => {
+    if (!historyLoaded && (historyQuery.isSuccess || historyQuery.isError)) {
+      setHistoryLoaded(true);
+      const prior = historyQuery.isSuccess
+        ? historyQuery.data.messages.map((m) => ({
+            role: m.role as "user" | "ai",
+            text: m.text,
+          }))
+        : [];
+      if (prior.length > 0) {
+        setMessages(prior);
+      } else {
+        setMessages([{ role: "ai", text: getOpeningMessage(agent, firstName, niche) }]);
+      }
+    }
+  }, [historyQuery.isSuccess, historyQuery.isError, historyQuery.data, historyLoaded, agent, firstName, niche]);
+
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, sendChat.isPending, scrollToBottom]);
+  }, [messages, sendChat.isPending, historyQuery.isLoading, scrollToBottom]);
 
   const handleSend = useCallback(() => {
     const text = input.trim();
@@ -162,7 +183,7 @@ export default function Session() {
           </motion.div>
         ))}
 
-        {sendChat.isPending && (
+        {(historyQuery.isLoading || sendChat.isPending) && (
           <div className="flex justify-start">
             <TypingIndicator />
           </div>
