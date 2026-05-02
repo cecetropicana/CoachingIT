@@ -1,8 +1,10 @@
-# Workspace
+# CoachingIt — AI Coaching Platform
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+White-label AI coaching platform powered by NVIDIA Nemotron. Coaches configure it with their niche, methodology, and brand voice. Clients experience 4 AI coaching agents: Intake, Session, Journal, and Accountability.
+
+pnpm workspace monorepo using TypeScript. Mobile-first React frontend (max-width 430px) with warm editorial design.
 
 ## Stack
 
@@ -11,17 +13,97 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Package manager**: pnpm
 - **TypeScript version**: 5.9
 - **API framework**: Express 5
-- **Database**: PostgreSQL + Drizzle ORM
+- **Database**: PostgreSQL + Drizzle ORM (in-memory fallback for dev-license)
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **AI model**: `nvidia/llama-3.3-nemotron-super-49b-v1` via integrate.api.nvidia.com
+- **Frontend**: React + Vite + Wouter + Framer Motion + Tailwind CSS v4
+- **Fonts**: DM Serif Display, DM Sans, DM Mono (Google Fonts)
+
+## Architecture
+
+### Packages
+
+| Package | Path | Description |
+|---|---|---|
+| `@workspace/api-server` | `artifacts/api-server` | Express 5 REST API, port 8080 |
+| `@workspace/coachingit` | `artifacts/coachingit` | React frontend, port 26162 |
+| `@workspace/db` | `lib/db` | Drizzle ORM schema + PostgreSQL client |
+| `@workspace/api-spec` | `lib/api-spec` | OpenAPI spec + codegen config |
+| `@workspace/api-client-react` | `lib/api-client-react` | Orval-generated React Query hooks |
+| `@workspace/api-zod` | `lib/api-zod` | Orval-generated Zod schemas |
+
+### API Endpoints
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/api/healthz` | None | Health check |
+| POST | `/api/admin/license` | MASTER_SECRET body | Create coach license |
+| POST | `/api/chat` | x-license-key header | Send chat to AI agent |
+| POST | `/api/journal` | x-license-key header | Analyze journal entry |
+
+### Frontend Routes
+
+| Route | Screen | Description |
+|---|---|---|
+| `/` | Onboarding | License key + name + niche → calls intake agent |
+| `/home` | Home | Greeting, score strip, 4 agent cards |
+| `/session/:agent` | Chat | Real-time chat (intake/session/accountability) |
+| `/journal` | Journal | Write + AI analysis with pattern detection |
+| `/profile` | Profile | Coach config, license key copy, reset |
+
+### Key Files
+
+- `artifacts/api-server/src/routes/coaching.ts` — all API routes
+- `artifacts/api-server/src/lib/nemotron.ts` — NVIDIA API client + system prompts
+- `artifacts/api-server/src/lib/dbHelpers.ts` — DB/memory storage helpers
+- `artifacts/api-server/src/lib/coachStore.ts` — in-memory store
+- `artifacts/coachingit/src/App.tsx` — router + auth guard
+- `artifacts/coachingit/src/lib/storage.ts` — localStorage helpers
+- `artifacts/coachingit/src/lib/api.ts` — fetch wrappers with x-license-key header
+- `artifacts/coachingit/src/pages/` — all 5 screens
+- `artifacts/coachingit/src/components/` — BottomNav, TypingIndicator
+
+### Environment Variables / Secrets
+
+| Key | Purpose |
+|---|---|
+| `NVIDIA_API_KEY` | NVIDIA Nemotron API key (integrate.api.nvidia.com) |
+| `MASTER_SECRET` | Admin secret for creating license keys |
+| `DATABASE_URL` | PostgreSQL connection string (auto-managed by Replit) |
+
+### Auth / Licensing
+
+- `dev-license` is always accepted (bypasses DB lookup) for demo purposes
+- Real licenses are created via `POST /api/admin/license` with MASTER_SECRET
+- License key passed as `x-license-key` request header from frontend
+- localStorage keys: `ci_license`, `ci_client`, `ci_coach`, `ci_scores`, `ci_progress`
+
+### AI Agents (system prompts in nemotron.ts)
+
+| Agent | Behavior |
+|---|---|
+| `intake` | 4-question assessment, ends with JSON summary |
+| `session` | Daily focused session, <150 words, warm and direct |
+| `journal` | Pattern analysis, returns JSON with analysis + patterns + scores |
+| `accountability` | Progress synthesis, one concrete next action |
 
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
+- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks from OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
+- `pnpm --filter @workspace/coachingit run dev` — run frontend locally
 
-See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+## Design Tokens
+
+- Background: `#faf8f5` (parchment)
+- Ink: `#1a1612` (espresso)
+- Gold: `#c4933f` (antique gold)
+- Green: `#3a7d5e` (forest)
+- Rose: `#b5534a`
+- Blue: `#3a5a8c`
+- CSS vars: `--ci-bg`, `--ci-ink`, `--ci-gold`, `--ci-green`, `--ci-rose`, `--ci-blue`

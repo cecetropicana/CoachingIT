@@ -1,5 +1,5 @@
 const NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
-const NVIDIA_MODEL = "nvidia/llama-3.1-nemotron-ultra-253b-v1";
+const NVIDIA_MODEL = "nvidia/llama-3.3-nemotron-super-49b-v1";
 
 export { NVIDIA_MODEL };
 
