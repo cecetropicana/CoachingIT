@@ -38,10 +38,14 @@ pnpm workspace monorepo using TypeScript. Mobile-first React frontend (max-width
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/api/healthz` | None | Health check |
+| GET | `/api/health` | None | Health check |
+| GET | `/api/branding` | None | Returns coach_name+niche for a license key (white-label) |
+| GET | `/api/history` | x-license-key | Fetch chat history for client+agent |
+| POST | `/api/chat` | x-license-key | Send chat to AI agent |
+| POST | `/api/journal` | x-license-key | Analyze journal entry |
 | POST | `/api/admin/license` | MASTER_SECRET body | Create coach license |
-| POST | `/api/chat` | x-license-key header | Send chat to AI agent |
-| POST | `/api/journal` | x-license-key header | Analyze journal entry |
+| GET | `/api/admin/licenses` | x-admin-secret | List all licenses with stats |
+| GET | `/api/admin/clients` | x-admin-secret | Per-client stats for a license key |
 
 ### Frontend Routes
 
@@ -84,19 +88,38 @@ pnpm workspace monorepo using TypeScript. Mobile-first React frontend (max-width
 
 | Agent | Behavior |
 |---|---|
-| `intake` | 4-question assessment, ends with JSON summary |
-| `session` | Daily focused session, <150 words, warm and direct |
-| `journal` | Pattern analysis, returns JSON with analysis + patterns + scores |
-| `accountability` | Progress synthesis, one concrete next action |
+| `intake` | 4 conversational questions, plain-text synthesis at the end. No JSON/markdown output. |
+| `session` | Daily focused session, <150 words, warm and direct. Plain text only. |
+| `journal` | Pattern analysis, returns raw JSON only: `{analysis, patterns, scores}` — extracted server-side |
+| `accountability` | Progress synthesis, one concrete next action. Plain text only. |
+
+### Frontend Text Sanitizer
+
+`Session.tsx` runs `sanitizeAiText()` on all AI replies before rendering, stripping code fences, markdown headers, bold markers, and JSON-looking lines. Applied to both live replies and stored history loaded from DB.
+
+### White-Label Flow
+
+1. Coach creates license via admin dashboard (name, niche, brand_voice, methodology)
+2. Client enters license key → `GET /api/branding` returns coach_name+niche (500ms debounce)
+3. Form heading becomes "Joining [Coach Name]'s space", subtitle shows niche
+4. Green verification pill confirms the coach
+5. All AI agents use coach's brand_voice and methodology in system prompts
+6. "Powered by AverNova" remains in footer
 
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
+- `pnpm --filter @workspace/scripts run health-check` — run API smoke tests (all endpoints)
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks from OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- `pnpm --filter @workspace/api-server run dev` — run API server locally
-- `pnpm --filter @workspace/coachingit run dev` — run frontend locally
+
+## Validation Commands (CI-style checks)
+
+| Name | Command | What it checks |
+|---|---|---|
+| `typecheck` | `pnpm run typecheck` | TypeScript across all 4 packages |
+| `api-health` | `pnpm --filter @workspace/scripts run health-check` | All 15 API endpoint smoke tests |
 
 ## Design Tokens
 
