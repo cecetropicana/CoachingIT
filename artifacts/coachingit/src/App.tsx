@@ -12,7 +12,7 @@ import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
 
-function AuthGuard({ component: Component }: { component: () => JSX.Element }) {
+function AuthGuard({ component: Component }: { component: () => React.ReactElement | null }) {
   const [, setLocation] = useLocation();
   const license = storage.getLicense();
   const client = storage.getClient();

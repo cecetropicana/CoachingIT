@@ -15,7 +15,10 @@ declare global {
 
 const router: IRouter = Router();
 
-const MASTER_KEY = process.env["MASTER_SECRET"] || "dev-secret";
+const MASTER_KEY = process.env["MASTER_SECRET"];
+if (!MASTER_KEY) {
+  throw new Error("MASTER_SECRET environment variable must be set.");
+}
 const USE_DB = !!process.env["DATABASE_URL"];
 const ALLOW_DEV_LICENSE = process.env["NODE_ENV"] !== "production";
 

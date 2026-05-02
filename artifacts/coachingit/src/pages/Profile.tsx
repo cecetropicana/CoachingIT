@@ -40,7 +40,7 @@ export default function Profile() {
     { label: "Coaching Niche", value: coach?.niche ?? client?.niche ?? "—" },
     { label: "Brand Voice", value: coach?.brand_voice ?? "—" },
     { label: "Methodology", value: coach?.methodology ?? "—" },
-    { label: "Client ID", value: client?.clientId?.slice(0, 12) + "…" ?? "—" },
+    { label: "Client ID", value: client?.clientId ? client.clientId.slice(0, 12) + "…" : "—" },
   ];
 
   return (
