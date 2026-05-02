@@ -9,6 +9,24 @@ import { Send } from "lucide-react";
 
 type Agent = "intake" | "session" | "accountability";
 
+function sanitizeAiText(raw: string): string {
+  let text = raw;
+  text = text.replace(/```[\s\S]*?```/g, "");
+  text = text.replace(/^#{1,6}\s.*/gm, "");
+  text = text.replace(/\*\*([^*]+)\*\*/g, "$1");
+  const lines = text.split("\n").filter((line) => {
+    const t = line.trim();
+    if (!t) return true;
+    if (t.startsWith("{") || t === "}") return false;
+    if (t.startsWith("[") || t === "]") return false;
+    if (/^"[^"]+"\s*:/.test(t)) return false;
+    if (/^(###|##|#)\s/.test(t)) return false;
+    return true;
+  });
+  const result = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return result || raw.trim();
+}
+
 interface Message {
   role: "user" | "ai";
   text: string;
@@ -72,7 +90,7 @@ export default function Session() {
       const prior = historyQuery.isSuccess
         ? historyQuery.data.messages.map((m) => ({
             role: m.role as "user" | "ai",
-            text: m.text,
+            text: m.role === "ai" ? sanitizeAiText(m.text) : m.text,
           }))
         : [];
       if (prior.length > 0) {
@@ -109,7 +127,7 @@ export default function Session() {
       },
       {
         onSuccess: (result) => {
-          setMessages(prev => [...prev, { role: "ai", text: result.reply }]);
+          setMessages(prev => [...prev, { role: "ai", text: sanitizeAiText(result.reply) }]);
           const progress = storage.getProgress();
           progress[agent] = Math.min((progress[agent] ?? 0) + 15, 100);
           storage.setProgress(progress);
@@ -174,6 +192,7 @@ export default function Session() {
                       borderBottomLeftRadius: "4px",
                       color: "var(--ci-ink)",
                       boxShadow: "var(--shadow)",
+                      whiteSpace: "pre-wrap",
                     }
                   : {
                       background: "var(--ci-ink)",
