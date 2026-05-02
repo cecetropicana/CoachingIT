@@ -17,11 +17,12 @@ const router: IRouter = Router();
 
 const MASTER_KEY = process.env["MASTER_SECRET"] || "dev-secret";
 const USE_DB = !!process.env["DATABASE_URL"];
+const ALLOW_DEV_LICENSE = process.env["NODE_ENV"] !== "production";
 
 async function validateLicense(req: Request, res: Response, next: NextFunction): Promise<void> {
   const key = (req.headers["x-license-key"] as string) || req.body?.license_key;
 
-  if (key === "dev-license") {
+  if (key === "dev-license" && ALLOW_DEV_LICENSE) {
     req.licenseKey = "dev-license";
     req.coachConfig = {
       license_key: "dev-license",

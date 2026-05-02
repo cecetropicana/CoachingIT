@@ -1,18 +1,34 @@
 import { eq, and, asc, desc, sql } from "drizzle-orm";
-import { db } from "@workspace/db";
-import {
-  coachLicensesTable,
-  clientSessionsTable,
-  chatMessagesTable,
-  journalEntriesTable,
-} from "@workspace/db";
 import { memStore, type CoachConfig, type Session, type ChatMessage } from "./coachStore.js";
 import { randomUUID } from "crypto";
 
 const USE_DB = !!process.env["DATABASE_URL"];
 
+type DrizzleDb = Awaited<ReturnType<typeof loadDb>>;
+let _db: DrizzleDb | null = null;
+
+async function loadDb() {
+  const { db } = await import("@workspace/db");
+  return db;
+}
+
+async function getDb() {
+  if (!USE_DB) throw new Error("DB not available");
+  if (!_db) _db = await loadDb();
+  return _db;
+}
+
+type SchemaImport = typeof import("@workspace/db");
+let _schema: SchemaImport | null = null;
+async function getSchema() {
+  if (!_schema) _schema = await import("@workspace/db");
+  return _schema;
+}
+
 export async function getLicense(key: string): Promise<CoachConfig | null> {
   if (USE_DB) {
+    const db = await getDb();
+    const { coachLicensesTable } = await getSchema();
     const rows = await db
       .select()
       .from(coachLicensesTable)
@@ -42,6 +58,8 @@ export async function createLicense(
   methodology: string
 ): Promise<void> {
   if (USE_DB) {
+    const db = await getDb();
+    const { coachLicensesTable } = await getSchema();
     await db.insert(coachLicensesTable).values({
       licenseKey: key,
       coachName: name,
@@ -68,6 +86,8 @@ export async function getOrCreateSession(
   clientId: string
 ): Promise<Session> {
   if (USE_DB) {
+    const db = await getDb();
+    const { clientSessionsTable } = await getSchema();
     const existing = await db
       .select()
       .from(clientSessionsTable)
@@ -126,6 +146,8 @@ export async function getHistory(
   limit = 20
 ): Promise<ChatMessage[]> {
   if (USE_DB) {
+    const db = await getDb();
+    const { chatMessagesTable } = await getSchema();
     const rows = await db
       .select({ role: chatMessagesTable.role, content: chatMessagesTable.content })
       .from(chatMessagesTable)
@@ -150,6 +172,8 @@ export async function saveMessages(
   assistantMsg: string
 ): Promise<void> {
   if (USE_DB) {
+    const db = await getDb();
+    const { chatMessagesTable, clientSessionsTable } = await getSchema();
     await db.insert(chatMessagesTable).values([
       { sessionId, agent, role: "user", content: userMsg },
       { sessionId, agent, role: "assistant", content: assistantMsg },
@@ -176,6 +200,8 @@ export async function getPriorJournalEntries(
   limit = 5
 ): Promise<string[]> {
   if (USE_DB) {
+    const db = await getDb();
+    const { journalEntriesTable } = await getSchema();
     const rows = await db
       .select({ entryText: journalEntriesTable.entryText })
       .from(journalEntriesTable)
@@ -196,6 +222,8 @@ export async function saveJournalEntry(
   scores: Record<string, number>
 ): Promise<void> {
   if (USE_DB) {
+    const db = await getDb();
+    const { journalEntriesTable } = await getSchema();
     await db.insert(journalEntriesTable).values({
       sessionId,
       entryText,
