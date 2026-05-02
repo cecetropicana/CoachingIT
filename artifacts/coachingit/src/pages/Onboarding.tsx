@@ -132,7 +132,7 @@ export default function Onboarding() {
   if (phase === "loading") {
     return (
       <div
-        className="flex flex-col items-center justify-center h-screen max-w-[430px] mx-auto gap-10"
+        className="flex flex-col items-center justify-center h-screen w-full gap-10"
         style={{ background: "var(--ci-ink)" }}
       >
         <div className="text-center">
@@ -170,34 +170,84 @@ export default function Onboarding() {
   }
 
   return (
-    <div
-      className="relative flex flex-col h-screen max-w-[430px] mx-auto overflow-hidden"
-      style={{ background: "var(--ci-ink)" }}
-    >
-      {/* Ambient gold glow top-right */}
+    <div className="flex min-h-screen" style={{ background: "var(--ci-ink)" }}>
+
+      {/* ── Desktop left context panel (hidden on mobile/tablet) ── */}
       <div
-        className="absolute pointer-events-none"
-        style={{
-          top: "-80px",
-          right: "-80px",
-          width: "340px",
-          height: "340px",
-          background: "radial-gradient(circle, rgba(196,147,63,0.18) 0%, transparent 70%)",
-          borderRadius: "50%",
-        }}
-      />
-      {/* Subtle bottom glow */}
+        className="hidden lg:flex flex-col justify-between flex-1 px-16 py-14 relative overflow-hidden"
+        style={{ borderRight: "1px solid rgba(255,255,255,0.06)" }}
+      >
+        {/* Ambient glow */}
+        <div className="absolute pointer-events-none" style={{ top: "-120px", left: "-120px", width: "500px", height: "500px", background: "radial-gradient(circle, rgba(196,147,63,0.1) 0%, transparent 65%)", borderRadius: "50%" }} />
+
+        <div className="relative z-10">
+          <div className="text-[11px] tracking-[0.35em] uppercase mb-16" style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.25)" }}>
+            CoachingIt · by AverNova
+          </div>
+
+          <h2 className="text-[38px] leading-[1.1] mb-4" style={{ fontFamily: "var(--app-font-serif)", color: "white" }}>
+            Your coach has<br />set this space<br />up for you.
+          </h2>
+          <p className="text-[15px] mb-12" style={{ color: "rgba(255,255,255,0.45)", fontFamily: "var(--app-font-sans)", lineHeight: 1.6 }}>
+            This is your private AI-assisted coaching environment. Everything here is between you and your coach.
+          </p>
+
+          <div className="flex flex-col gap-5">
+            {[
+              { step: "01", title: "Get your license key", desc: "Your coach will send you a unique key — check your email or messages." },
+              { step: "02", title: "Set up your space", desc: "Enter the key and a few details to personalise your coaching environment." },
+              { step: "03", title: "Start your first session", desc: "Your AI coach is ready. Journals, check-ins, and accountability tools are all inside." },
+            ].map(({ step, title, desc }) => (
+              <div key={step} className="flex gap-4">
+                <div className="text-[11px] pt-0.5 w-8 flex-shrink-0" style={{ fontFamily: "var(--app-font-mono)", color: "var(--ci-gold)", opacity: 0.7 }}>{step}</div>
+                <div>
+                  <div className="text-[14px] font-medium mb-0.5" style={{ color: "white", fontFamily: "var(--app-font-sans)" }}>{title}</div>
+                  <div className="text-[13px]" style={{ color: "rgba(255,255,255,0.4)", fontFamily: "var(--app-font-sans)", lineHeight: 1.5 }}>{desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="relative z-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-6" style={{ background: "rgba(118,185,0,0.1)", border: "1px solid rgba(118,185,0,0.2)" }}>
+            <span className="text-[9px] tracking-[0.2em] uppercase" style={{ fontFamily: "var(--app-font-mono)", color: "rgba(118,185,0,0.7)" }}>Powered by NVIDIA Nemotron</span>
+          </div>
+          <p className="text-[10px] tracking-widest uppercase" style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.15)" }}>
+            AverNova · Private Coaching Platform
+          </p>
+        </div>
+      </div>
+
+      {/* ── App column: full-width on mobile, 430px on desktop ── */}
       <div
-        className="absolute pointer-events-none"
-        style={{
-          bottom: "-60px",
-          left: "-60px",
-          width: "260px",
-          height: "260px",
-          background: "radial-gradient(circle, rgba(196,147,63,0.08) 0%, transparent 70%)",
-          borderRadius: "50%",
-        }}
-      />
+        className="relative flex flex-col w-full lg:w-[430px] lg:flex-none h-screen overflow-hidden"
+        style={{ background: "var(--ci-ink)" }}
+      >
+        {/* Ambient gold glow top-right */}
+        <div
+          className="absolute pointer-events-none"
+          style={{
+            top: "-80px",
+            right: "-80px",
+            width: "340px",
+            height: "340px",
+            background: "radial-gradient(circle, rgba(196,147,63,0.18) 0%, transparent 70%)",
+            borderRadius: "50%",
+          }}
+        />
+        {/* Subtle bottom glow */}
+        <div
+          className="absolute pointer-events-none"
+          style={{
+            bottom: "-60px",
+            left: "-60px",
+            width: "260px",
+            height: "260px",
+            background: "radial-gradient(circle, rgba(196,147,63,0.08) 0%, transparent 70%)",
+            borderRadius: "50%",
+          }}
+        />
 
       <AnimatePresence mode="wait">
         {phase === "hero" ? (
@@ -264,7 +314,28 @@ export default function Onboarding() {
             </div>
 
             {/* CTA */}
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-4">
+              {/* How it works — visible on mobile only (desktop has the left panel) */}
+              <motion.div
+                className="lg:hidden rounded-2xl px-5 py-4 flex flex-col gap-3"
+                style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.4, duration: 0.3 }}
+              >
+                <p className="text-[9px] tracking-[0.2em] uppercase mb-1" style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.3)" }}>How it works</p>
+                {[
+                  { n: "①", t: "Get a key from your coach" },
+                  { n: "②", t: "Enter it here to set up your space" },
+                  { n: "③", t: "Start your first AI coaching session" },
+                ].map(({ n, t }) => (
+                  <div key={n} className="flex items-start gap-3">
+                    <span style={{ color: "var(--ci-gold)", fontSize: "13px", lineHeight: 1.4, flexShrink: 0 }}>{n}</span>
+                    <span className="text-[13px]" style={{ color: "rgba(255,255,255,0.5)", fontFamily: "var(--app-font-sans)", lineHeight: 1.4 }}>{t}</span>
+                  </div>
+                ))}
+              </motion.div>
+
               <motion.button
                 data-testid="button-get-started"
                 onClick={() => setPhase("form")}
@@ -281,15 +352,8 @@ export default function Onboarding() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.5, duration: 0.3 }}
               >
-                Get Started
+                Get Started →
               </motion.button>
-
-              <p
-                className="text-center text-[11px]"
-                style={{ color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)" }}
-              >
-                You'll need a license key from your coach
-              </p>
             </div>
           </motion.div>
         ) : (
@@ -424,6 +488,7 @@ export default function Onboarding() {
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
     </div>
   );
 }
