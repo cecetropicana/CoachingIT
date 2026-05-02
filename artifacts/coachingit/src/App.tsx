@@ -1,26 +1,46 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { storage } from "@/lib/storage";
+import Onboarding from "@/pages/Onboarding";
+import Home from "@/pages/Home";
+import Session from "@/pages/Session";
+import Journal from "@/pages/Journal";
+import Profile from "@/pages/Profile";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
 
-function Home() {
-  return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold text-gray-900">Replit Agent is building...</h1>
-        <p className="mt-2 text-sm text-gray-600">Your app will appear here once it's ready.</p>
-      </div>
-    </div>
-  );
+function AuthGuard({ component: Component }: { component: () => JSX.Element }) {
+  const [, setLocation] = useLocation();
+  const license = storage.getLicense();
+  const client = storage.getClient();
+
+  if (!license || !client) {
+    setLocation("/");
+    return null;
+  }
+
+  return <Component />;
 }
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
+      <Route path="/" component={Onboarding} />
+      <Route path="/home">
+        {() => <AuthGuard component={Home} />}
+      </Route>
+      <Route path="/session/:agent">
+        {() => <AuthGuard component={Session} />}
+      </Route>
+      <Route path="/journal">
+        {() => <AuthGuard component={Journal} />}
+      </Route>
+      <Route path="/profile">
+        {() => <AuthGuard component={Profile} />}
+      </Route>
       <Route component={NotFound} />
     </Switch>
   );

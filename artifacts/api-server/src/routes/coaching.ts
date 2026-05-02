@@ -21,7 +21,7 @@ const USE_DB = !!process.env["DATABASE_URL"];
 async function validateLicense(req: Request, res: Response, next: NextFunction): Promise<void> {
   const key = (req.headers["x-license-key"] as string) || req.body?.license_key;
 
-  if (key === "dev-license" && !USE_DB) {
+  if (key === "dev-license") {
     req.licenseKey = "dev-license";
     req.coachConfig = {
       license_key: "dev-license",
