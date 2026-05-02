@@ -32,7 +32,9 @@ export default function Onboarding() {
   const [error, setError] = useState("");
   const [loadingStep, setLoadingStep] = useState(0);
 
-  const sendChat = useSendChat();
+  const sendChat = useSendChat({
+    request: { headers: { "x-license-key": licenseKey } },
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
