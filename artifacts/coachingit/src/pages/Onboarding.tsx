@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { v4 as uuidv4 } from "uuid";
 import { storage } from "@/lib/storage";
 import { useSendChat } from "@workspace/api-client-react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 
 const NICHES = [
   { value: "career", label: "Career" },
@@ -13,7 +13,11 @@ const NICHES = [
   { value: "relationships", label: "Relationships" },
 ];
 
-type Step = "form" | "loading";
+const BENEFITS = [
+  { icon: "◆", text: "AI coaching available anytime, on your terms" },
+  { icon: "◆", text: "Journals, sessions, and accountability in one space" },
+  { icon: "◆", text: "Private, secure, and built around your growth" },
+];
 
 const LOADING_STEPS = [
   "Validating license",
@@ -22,9 +26,11 @@ const LOADING_STEPS = [
   "Ready",
 ];
 
+type Phase = "hero" | "form" | "loading";
+
 export default function Onboarding() {
   const [, setLocation] = useLocation();
-  const [step, setStep] = useState<Step>("form");
+  const [phase, setPhase] = useState<Phase>("hero");
   const [licenseKey, setLicenseKey] = useState("");
   const [clientId, setClientId] = useState(() => uuidv4());
   const [clientName, setClientName] = useState("");
@@ -45,7 +51,7 @@ export default function Onboarding() {
       return;
     }
     setError("");
-    setStep("loading");
+    setPhase("loading");
 
     try {
       for (let i = 0; i < LOADING_STEPS.length - 1; i++) {
@@ -55,87 +61,57 @@ export default function Onboarding() {
 
       await new Promise<void>((resolve, reject) => {
         sendChat.mutate(
-          {
-            data: {
-              client_id: clientId,
-              message: `Hi, I'm ${name}, ready to start.`,
-              agent: "intake",
-            },
-          },
+          { data: { client_id: clientId, message: `Hi, I'm ${name}, ready to start.`, agent: "intake" } },
           {
             onSuccess: () => {
               storage.setLicense(key);
               storage.setClient({ name, clientId, niche });
-              storage.setCoach({
-                coach_name: "Your Coach",
-                niche,
-                brand_voice: "warm and direct",
-                methodology: "Core Coaching",
-                tier: "growth",
-              });
+              storage.setCoach({ coach_name: "Your Coach", niche, brand_voice: "warm and direct", methodology: "Core Coaching", tier: "growth" });
               storage.setScores({ clarity: 50, momentum: 50, alignment: 50 });
               setLoadingStep(LOADING_STEPS.length - 1);
               resolve();
             },
-            onError: (err) => {
-              reject(err);
-            },
+            onError: (err) => reject(err),
           }
         );
       });
 
       setLocation("/home");
     } catch (err) {
-      setStep("form");
+      setPhase("form");
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg || "Could not connect. Check your license key.");
     }
   }
 
-  if (step === "loading") {
+  if (phase === "loading") {
     return (
       <div
         className="flex flex-col items-center justify-center h-screen max-w-[430px] mx-auto gap-10"
         style={{ background: "var(--ci-ink)" }}
       >
         <div className="text-center">
-          <div
-            className="text-4xl mb-1"
-            style={{ fontFamily: "var(--app-font-serif)", color: "white" }}
-          >
+          <div className="text-[42px] leading-none mb-2" style={{ fontFamily: "var(--app-font-serif)", color: "white" }}>
             Coaching<span style={{ color: "var(--ci-gold)" }}>It</span>
           </div>
-          <div
-            className="text-xs tracking-[0.25em] uppercase mt-1"
-            style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.3)" }}
-          >
+          <div className="text-[9px] tracking-[0.35em] uppercase" style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.3)" }}>
             AI Coaching Engine
           </div>
         </div>
-
         <div className="flex flex-col gap-4 w-64">
           {LOADING_STEPS.map((label, i) => (
-            <div key={i} className="flex items-center gap-3 transition-all duration-400">
+            <div key={i} className="flex items-center gap-3">
               <div
-                className="w-2 h-2 rounded-full flex-shrink-0 transition-all duration-400"
+                className="w-2 h-2 rounded-full flex-shrink-0 transition-all duration-500"
                 style={{
-                  background:
-                    i < loadingStep
-                      ? "var(--ci-green)"
-                      : i === loadingStep
-                      ? "var(--ci-gold)"
-                      : "rgba(255,255,255,0.15)",
+                  background: i < loadingStep ? "var(--ci-green)" : i === loadingStep ? "var(--ci-gold)" : "rgba(255,255,255,0.12)",
+                  boxShadow: i === loadingStep ? "0 0 8px rgba(196,147,63,0.6)" : "none",
                 }}
               />
               <span
-                className="text-sm transition-all duration-400"
+                className="text-sm transition-all duration-500"
                 style={{
-                  color:
-                    i < loadingStep
-                      ? "rgba(255,255,255,0.4)"
-                      : i === loadingStep
-                      ? "white"
-                      : "rgba(255,255,255,0.25)",
+                  color: i < loadingStep ? "rgba(255,255,255,0.35)" : i === loadingStep ? "white" : "rgba(255,255,255,0.2)",
                   fontFamily: "var(--app-font-sans)",
                 }}
               >
@@ -149,186 +125,276 @@ export default function Onboarding() {
   }
 
   return (
-    <motion.div
-      className="flex flex-col justify-between h-screen max-w-[430px] mx-auto overflow-y-auto"
-      style={{ background: "var(--ci-ink)", color: "white" }}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25 }}
+    <div
+      className="relative flex flex-col h-screen max-w-[430px] mx-auto overflow-hidden"
+      style={{ background: "var(--ci-ink)" }}
     >
-      <div className="flex flex-col gap-6 px-7 pt-12 pb-8 flex-1">
-        <div>
-          <h1
-            className="text-[38px] leading-[1.1] mb-3"
-            style={{ fontFamily: "var(--app-font-serif)" }}
-          >
-            Your private<br />
-            <em style={{ color: "var(--ci-gold)", fontStyle: "italic" }}>coaching space</em>
-          </h1>
-          <p
-            className="text-[14px] leading-relaxed"
-            style={{ color: "rgba(255,255,255,0.6)" }}
-          >
-            Powered by NVIDIA Nemotron. Enter your coach's license key to begin.
-          </p>
-        </div>
-
-        <form onSubmit={e => void handleSubmit(e)} className="flex flex-col gap-4">
-          <div>
-            <div
-              className="text-[9px] tracking-[0.2em] uppercase mb-1.5"
-              style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.4)" }}
-            >
-              License Key
-            </div>
-            <input
-              data-testid="input-license-key"
-              type="text"
-              value={licenseKey}
-              onChange={e => setLicenseKey(e.target.value)}
-              placeholder="dev-license"
-              className="w-full rounded-[10px] px-4 py-3 text-[15px] outline-none transition-all"
-              style={{
-                background: "rgba(255,255,255,0.07)",
-                border: "1px solid rgba(255,255,255,0.12)",
-                color: "white",
-                fontFamily: "var(--app-font-sans)",
-              }}
-              onFocus={e => (e.currentTarget.style.borderColor = "rgba(196,147,63,0.6)")}
-              onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)")}
-            />
-            <p
-              className="mt-1 text-[10px]"
-              style={{ color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)" }}
-            >
-              Use "dev-license" to try the demo
-            </p>
-          </div>
-
-          <div>
-            <div
-              className="text-[9px] tracking-[0.2em] uppercase mb-1.5"
-              style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.4)" }}
-            >
-              Client ID
-            </div>
-            <input
-              data-testid="input-client-id"
-              type="text"
-              value={clientId}
-              onChange={e => setClientId(e.target.value)}
-              placeholder="your-unique-client-id"
-              className="w-full rounded-[10px] px-4 py-3 text-[13px] outline-none transition-all"
-              style={{
-                background: "rgba(255,255,255,0.07)",
-                border: "1px solid rgba(255,255,255,0.12)",
-                color: "white",
-                fontFamily: "var(--app-font-mono)",
-              }}
-              onFocus={e => (e.currentTarget.style.borderColor = "rgba(196,147,63,0.6)")}
-              onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)")}
-            />
-            <p
-              className="mt-1 text-[10px]"
-              style={{ color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)" }}
-            >
-              Auto-generated — change if you already have an ID
-            </p>
-          </div>
-
-          <div>
-            <div
-              className="text-[9px] tracking-[0.2em] uppercase mb-1.5"
-              style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.4)" }}
-            >
-              Your Name
-            </div>
-            <input
-              data-testid="input-client-name"
-              type="text"
-              value={clientName}
-              onChange={e => setClientName(e.target.value)}
-              placeholder="First name"
-              className="w-full rounded-[10px] px-4 py-3 text-[15px] outline-none transition-all"
-              style={{
-                background: "rgba(255,255,255,0.07)",
-                border: "1px solid rgba(255,255,255,0.12)",
-                color: "white",
-                fontFamily: "var(--app-font-sans)",
-              }}
-              onFocus={e => (e.currentTarget.style.borderColor = "rgba(196,147,63,0.6)")}
-              onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)")}
-            />
-          </div>
-
-          <div>
-            <div
-              className="text-[9px] tracking-[0.2em] uppercase mb-1.5"
-              style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.4)" }}
-            >
-              Coaching Focus
-            </div>
-            <select
-              data-testid="select-niche"
-              value={niche}
-              onChange={e => setNiche(e.target.value)}
-              className="w-full rounded-[10px] px-4 py-3 text-[15px] outline-none transition-all"
-              style={{
-                background: "rgba(255,255,255,0.07)",
-                border: "1px solid rgba(255,255,255,0.12)",
-                color: "white",
-                fontFamily: "var(--app-font-sans)",
-              }}
-            >
-              {NICHES.map(n => (
-                <option key={n.value} value={n.value} style={{ background: "var(--ci-ink)" }}>
-                  {n.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {error && (
-            <p
-              className="text-sm px-3 py-2 rounded-lg"
-              style={{
-                color: "var(--ci-rose)",
-                background: "rgba(181,83,74,0.15)",
-                fontFamily: "var(--app-font-sans)",
-              }}
-            >
-              {error}
-            </p>
-          )}
-
-          <button
-            data-testid="button-submit-onboarding"
-            type="submit"
-            disabled={sendChat.isPending}
-            className="w-full py-4 rounded-[12px] font-semibold text-[15px] transition-all duration-200 mt-1"
-            style={{
-              background: sendChat.isPending ? "rgba(196,147,63,0.5)" : "var(--ci-gold)",
-              color: "var(--ci-ink)",
-              fontFamily: "var(--app-font-sans)",
-              letterSpacing: "0.3px",
-              cursor: sendChat.isPending ? "not-allowed" : "pointer",
-            }}
-          >
-            {sendChat.isPending ? "Connecting..." : "Begin Session"}
-          </button>
-        </form>
-      </div>
-
+      {/* Ambient gold glow top-right */}
       <div
-        className="px-7 py-5 border-t text-center text-[9px] tracking-widest uppercase"
+        className="absolute pointer-events-none"
         style={{
-          borderColor: "rgba(255,255,255,0.08)",
-          color: "rgba(255,255,255,0.2)",
-          fontFamily: "var(--app-font-mono)",
+          top: "-80px",
+          right: "-80px",
+          width: "340px",
+          height: "340px",
+          background: "radial-gradient(circle, rgba(196,147,63,0.18) 0%, transparent 70%)",
+          borderRadius: "50%",
         }}
-      >
-        Powered by NVIDIA Nemotron &middot; AverNova
-      </div>
-    </motion.div>
+      />
+      {/* Subtle bottom glow */}
+      <div
+        className="absolute pointer-events-none"
+        style={{
+          bottom: "-60px",
+          left: "-60px",
+          width: "260px",
+          height: "260px",
+          background: "radial-gradient(circle, rgba(196,147,63,0.08) 0%, transparent 70%)",
+          borderRadius: "50%",
+        }}
+      />
+
+      <AnimatePresence mode="wait">
+        {phase === "hero" ? (
+          <motion.div
+            key="hero"
+            className="flex flex-col justify-between h-full px-7 pt-16 pb-10 relative z-10"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 0.35 }}
+          >
+            {/* Logo */}
+            <div>
+              <div className="text-[11px] tracking-[0.35em] uppercase mb-8" style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.3)" }}>
+                CoachingIt · by AverNova
+              </div>
+
+              {/* Hero headline */}
+              <h1
+                className="text-[46px] leading-[1.05] mb-6"
+                style={{ fontFamily: "var(--app-font-serif)", color: "white" }}
+              >
+                Your most{" "}
+                <em style={{ color: "var(--ci-gold)", fontStyle: "italic" }}>focused</em>
+                <br />coaching
+                <br />experience yet.
+              </h1>
+
+              {/* Benefits */}
+              <div className="flex flex-col gap-3 mb-10">
+                {BENEFITS.map((b, i) => (
+                  <motion.div
+                    key={i}
+                    className="flex items-start gap-3"
+                    initial={{ opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: 0.15 + i * 0.1, duration: 0.3 }}
+                  >
+                    <span style={{ color: "var(--ci-gold)", fontSize: "8px", marginTop: "6px", flexShrink: 0 }}>{b.icon}</span>
+                    <span className="text-[14px] leading-snug" style={{ color: "rgba(255,255,255,0.6)", fontFamily: "var(--app-font-sans)" }}>
+                      {b.text}
+                    </span>
+                  </motion.div>
+                ))}
+              </div>
+
+              {/* Divider line */}
+              <div style={{ height: "1px", background: "rgba(255,255,255,0.08)", marginBottom: "28px" }} />
+
+              {/* NVIDIA badge */}
+              <div className="flex items-center gap-2 mb-10">
+                <div
+                  className="px-2.5 py-1 rounded-full text-[9px] tracking-[0.2em] uppercase"
+                  style={{
+                    background: "rgba(118,185,0,0.12)",
+                    border: "1px solid rgba(118,185,0,0.25)",
+                    color: "rgba(118,185,0,0.8)",
+                    fontFamily: "var(--app-font-mono)",
+                  }}
+                >
+                  Powered by NVIDIA Nemotron
+                </div>
+              </div>
+            </div>
+
+            {/* CTA */}
+            <div className="flex flex-col gap-3">
+              <motion.button
+                data-testid="button-get-started"
+                onClick={() => setPhase("form")}
+                className="w-full py-4 rounded-[14px] font-semibold text-[16px] relative overflow-hidden"
+                style={{
+                  background: "var(--ci-gold)",
+                  color: "var(--ci-ink)",
+                  fontFamily: "var(--app-font-sans)",
+                  letterSpacing: "0.2px",
+                }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.5, duration: 0.3 }}
+              >
+                Get Started
+              </motion.button>
+
+              <p
+                className="text-center text-[11px]"
+                style={{ color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)" }}
+              >
+                You'll need a license key from your coach
+              </p>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="form"
+            className="flex flex-col justify-between h-full overflow-y-auto relative z-10"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <div className="px-7 pt-14 pb-8 flex flex-col gap-5 flex-1">
+              {/* Back + heading */}
+              <div>
+                <button
+                  onClick={() => setPhase("hero")}
+                  className="flex items-center gap-1.5 mb-6 -ml-1"
+                  style={{ color: "rgba(255,255,255,0.35)", fontFamily: "var(--app-font-mono)", fontSize: "11px" }}
+                >
+                  <span style={{ fontSize: "14px" }}>←</span> Back
+                </button>
+                <h2 className="text-[28px] leading-tight mb-1" style={{ fontFamily: "var(--app-font-serif)", color: "white" }}>
+                  Let's get you set up
+                </h2>
+                <p className="text-[13px]" style={{ color: "rgba(255,255,255,0.45)", fontFamily: "var(--app-font-sans)" }}>
+                  Enter your coach's license key and a few details.
+                </p>
+              </div>
+
+              <form onSubmit={e => void handleSubmit(e)} className="flex flex-col gap-4">
+                <Field label="License Key" hint='Use "dev-license" to try the demo'>
+                  <input
+                    data-testid="input-license-key"
+                    type="text"
+                    value={licenseKey}
+                    onChange={e => setLicenseKey(e.target.value)}
+                    placeholder="your-license-key"
+                    style={inputStyle}
+                    onFocus={e => (e.currentTarget.style.borderColor = "rgba(196,147,63,0.55)")}
+                    onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)")}
+                  />
+                </Field>
+
+                <Field label="Your Name">
+                  <input
+                    data-testid="input-client-name"
+                    type="text"
+                    value={clientName}
+                    onChange={e => setClientName(e.target.value)}
+                    placeholder="First name"
+                    style={inputStyle}
+                    onFocus={e => (e.currentTarget.style.borderColor = "rgba(196,147,63,0.55)")}
+                    onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)")}
+                  />
+                </Field>
+
+                <Field label="Coaching Focus">
+                  <select
+                    data-testid="select-niche"
+                    value={niche}
+                    onChange={e => setNiche(e.target.value)}
+                    style={{ ...inputStyle, cursor: "pointer" }}
+                  >
+                    {NICHES.map(n => (
+                      <option key={n.value} value={n.value} style={{ background: "#1a1612" }}>{n.label}</option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field label="Client ID" hint="Auto-generated — edit if you have an existing ID">
+                  <input
+                    data-testid="input-client-id"
+                    type="text"
+                    value={clientId}
+                    onChange={e => setClientId(e.target.value)}
+                    placeholder="your-unique-id"
+                    style={{ ...inputStyle, fontSize: "12px", fontFamily: "var(--app-font-mono)" }}
+                    onFocus={e => (e.currentTarget.style.borderColor = "rgba(196,147,63,0.55)")}
+                    onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)")}
+                  />
+                </Field>
+
+                {error && (
+                  <div
+                    className="px-4 py-3 rounded-xl text-[13px]"
+                    style={{ background: "rgba(181,83,74,0.15)", color: "#e87a72", fontFamily: "var(--app-font-sans)", border: "1px solid rgba(181,83,74,0.2)" }}
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  data-testid="button-submit-onboarding"
+                  type="submit"
+                  disabled={sendChat.isPending}
+                  className="w-full py-4 rounded-[14px] font-semibold text-[15px] transition-all duration-200 mt-1"
+                  style={{
+                    background: sendChat.isPending ? "rgba(196,147,63,0.45)" : "var(--ci-gold)",
+                    color: "var(--ci-ink)",
+                    fontFamily: "var(--app-font-sans)",
+                    cursor: sendChat.isPending ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {sendChat.isPending ? "Connecting..." : "Begin Session"}
+                </button>
+              </form>
+            </div>
+
+            <div
+              className="px-7 py-5 border-t text-center text-[9px] tracking-widest uppercase"
+              style={{ borderColor: "rgba(255,255,255,0.07)", color: "rgba(255,255,255,0.18)", fontFamily: "var(--app-font-mono)" }}
+            >
+              Powered by NVIDIA Nemotron · AverNova
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div
+        className="text-[9px] tracking-[0.22em] uppercase mb-1.5"
+        style={{ fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.35)" }}
+      >
+        {label}
+      </div>
+      {children}
+      {hint && (
+        <p className="mt-1 text-[10px]" style={{ color: "rgba(255,255,255,0.22)", fontFamily: "var(--app-font-mono)" }}>
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const inputStyle: React.CSSProperties = {
+  width: "100%",
+  borderRadius: "10px",
+  padding: "12px 16px",
+  fontSize: "15px",
+  outline: "none",
+  background: "rgba(255,255,255,0.06)",
+  border: "1px solid rgba(255,255,255,0.1)",
+  color: "white",
+  fontFamily: "var(--app-font-sans)",
+  transition: "border-color 0.15s",
+  display: "block",
+};

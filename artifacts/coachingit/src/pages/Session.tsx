@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRoute } from "wouter";
 import { storage } from "@/lib/storage";
-import { useSendChat, useGetHistory } from "@workspace/api-client-react";
+import { useSendChat, useGetHistory, getGetHistoryQueryKey } from "@workspace/api-client-react";
 import { BottomNav } from "@/components/BottomNav";
 import { TypingIndicator } from "@/components/TypingIndicator";
 import { motion } from "framer-motion";
@@ -57,9 +57,13 @@ export default function Session() {
     request: { headers: { "x-license-key": licenseKey } },
   });
 
+  const historyParams = { client_id: client?.clientId ?? "", agent: agent as "intake" | "session" | "accountability" };
   const historyQuery = useGetHistory(
-    { client_id: client?.clientId ?? "", agent: agent as "intake" | "session" | "accountability" },
-    { request: { headers: { "x-license-key": licenseKey } }, query: { enabled: !!client?.clientId } }
+    historyParams,
+    {
+      request: { headers: { "x-license-key": licenseKey } },
+      query: { enabled: !!client?.clientId, queryKey: getGetHistoryQueryKey(historyParams) },
+    }
   );
 
   useEffect(() => {
