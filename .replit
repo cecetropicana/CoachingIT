@@ -24,6 +24,10 @@ args = "typecheck"
 task = "workflow.run"
 args = "api-health"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "platform-monitor"
+
 [[workflows.workflow]]
 name = "typecheck"
 author = "agent"
@@ -45,6 +49,17 @@ args = "pnpm --filter @workspace/scripts run health-check"
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "platform-monitor"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/scripts run monitor"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 stack = "PNPM_WORKSPACE"
