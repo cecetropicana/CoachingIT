@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { storage } from "@/lib/storage";
 import { BottomNav } from "@/components/BottomNav";
-import { Copy, Check, LogOut } from "lucide-react";
+import { Copy, Check, LogOut, Pencil, X } from "lucide-react";
 import { motion } from "framer-motion";
 import { useEffect } from "react";
 import { applyCoachBranding } from "@/App";
@@ -16,6 +16,9 @@ const TIER_COLORS: Record<string, { bg: string; text: string }> = {
 export default function Profile() {
   const [, setLocation] = useLocation();
   const [copied, setCopied] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameInput, setNameInput] = useState("");
+  const [nameSaved, setNameSaved] = useState(false);
 
   const client = storage.getClient();
   const coach = storage.getCoach();
@@ -25,9 +28,11 @@ export default function Profile() {
     applyCoachBranding();
   }, []);
 
-  const firstName = client?.name?.split(" ")[0] ?? "You";
+  const [displayName, setDisplayName] = useState(client?.name ?? "Your Profile");
+
+  const firstName = displayName.split(" ")[0] ?? "You";
   const tier = coach?.tier ?? "starter";
-  const tierStyle = TIER_COLORS[tier] ?? TIER_COLORS.starter;
+  const tierStyle = TIER_COLORS[tier] ?? TIER_COLORS.starter!;
   const appName = coach?.app_name || null;
   const logoUrl = coach?.logo_url || null;
 
@@ -35,6 +40,30 @@ export default function Profile() {
     await navigator.clipboard.writeText(licenseKey);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const startEditName = () => {
+    setNameInput(displayName);
+    setEditingName(true);
+    setNameSaved(false);
+  };
+
+  const saveName = () => {
+    const trimmed = nameInput.trim();
+    if (!trimmed) return;
+    const existing = storage.getClient();
+    if (existing) {
+      storage.setClient({ ...existing, name: trimmed });
+    }
+    setDisplayName(trimmed);
+    setEditingName(false);
+    setNameSaved(true);
+    setTimeout(() => setNameSaved(false), 2000);
+  };
+
+  const cancelEdit = () => {
+    setEditingName(false);
+    setNameInput("");
   };
 
   const handleReset = () => {
@@ -88,12 +117,67 @@ export default function Profile() {
           )}
         </motion.div>
 
-        <h1
-          className="text-2xl mb-2"
-          style={{ fontFamily: "var(--app-font-serif)", color: "var(--ci-ink)" }}
-        >
-          {client?.name ?? "Your Profile"}
-        </h1>
+        {/* Editable name */}
+        {editingName ? (
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <input
+              data-testid="input-edit-name"
+              autoFocus
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveName();
+                if (e.key === "Escape") cancelEdit();
+              }}
+              className="text-center rounded-xl px-3 py-1.5 text-[18px] outline-none"
+              style={{
+                background: "var(--ci-surface)",
+                border: "1px solid var(--ci-gold)",
+                color: "var(--ci-ink)",
+                fontFamily: "var(--app-font-serif)",
+                width: "180px",
+              }}
+            />
+            <button
+              data-testid="button-save-name"
+              onClick={saveName}
+              style={{ color: "var(--ci-green)", background: "none", border: "none", cursor: "pointer", padding: 4 }}
+              title="Save"
+            >
+              <Check size={18} />
+            </button>
+            <button
+              onClick={cancelEdit}
+              style={{ color: "var(--ci-ink-dim)", background: "none", border: "none", cursor: "pointer", padding: 4 }}
+              title="Cancel"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <h1
+              className="text-2xl"
+              style={{ fontFamily: "var(--app-font-serif)", color: "var(--ci-ink)" }}
+            >
+              {displayName}
+            </h1>
+            <button
+              data-testid="button-edit-name"
+              onClick={startEditName}
+              style={{ color: "var(--ci-ink-dim)", background: "none", border: "none", cursor: "pointer", padding: 4, opacity: 0.6 }}
+              title="Edit name"
+            >
+              <Pencil size={14} />
+            </button>
+          </div>
+        )}
+
+        {nameSaved && (
+          <p style={{ fontSize: 11, color: "var(--ci-green)", fontFamily: "var(--app-font-mono)", letterSpacing: "0.1em", marginBottom: 4 }}>
+            Name updated
+          </p>
+        )}
 
         <span
           className="inline-block px-3 py-1 rounded-full text-[9px] tracking-widest uppercase"
@@ -135,7 +219,7 @@ export default function Profile() {
             data-testid="button-copy-key"
             onClick={() => void copyKey()}
             className="flex-shrink-0 transition-all duration-200"
-            style={{ color: copied ? "var(--ci-green)" : "var(--ci-ink-dim)" }}
+            style={{ color: copied ? "var(--ci-green)" : "var(--ci-ink-dim)", background: "none", border: "none", cursor: "pointer" }}
           >
             {copied ? <Check size={16} /> : <Copy size={16} />}
           </button>

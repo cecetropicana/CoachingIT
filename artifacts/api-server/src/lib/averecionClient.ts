@@ -9,14 +9,22 @@
  *   const decision = await averecion.checkGovernance(agentName, action, context);
  *   if (decision.approved) { await averecion.reportOutcome(agentName, action, true); }
  *
+ * Agent ID + heartbeat token are persisted to the DB (platform_settings table)
+ * so restarts reconnect to the existing Averecion agent instead of creating
+ * a duplicate record on every deploy.
+ *
  * All methods are safe to call even when Averecion is unreachable —
  * errors are swallowed and governance defaults to approved so the
  * coaching experience is never interrupted.
  */
 
+import { getPlatformSetting, setPlatformSetting } from "./dbHelpers.js";
+
 const SDK_VERSION = "2.0.0";
 const TIMEOUT_MS  = 5_000;
 const REG_TIMEOUT = 10_000;
+const AGENT_ID_KEY     = "averecion_agent_id";
+const HEARTBEAT_KEY    = "averecion_heartbeat_token";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -35,6 +43,17 @@ export interface GovernanceDecision {
   alignmentScore?: number;
   approvalId?: string;
   runId?: string;
+}
+
+export interface GovernanceStats {
+  connected: boolean;
+  agentId: string | null;
+  isReady: boolean;
+  reliabilityScore: number;
+  totalDecisions: number;
+  isAutonomous: boolean;
+  message: string;
+  lastAlignmentScore: number | null;
 }
 
 interface RegisteredAgent {
@@ -68,6 +87,18 @@ export class AverecionClient {
   private _heartbeatToken: string | null = null;
   private _heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private _ready = false;
+
+  // Stats cached from last reportOutcome response
+  private _stats: GovernanceStats = {
+    connected: false,
+    agentId: null,
+    isReady: false,
+    reliabilityScore: 0,
+    totalDecisions: 0,
+    isAutonomous: false,
+    message: "",
+    lastAlignmentScore: null,
+  };
 
   constructor(opts: AverecionClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
@@ -183,6 +214,11 @@ export class AverecionClient {
         console.info(`[averecion] supervised — proceeding: action=${action} approvalId=${body.approvalId ?? ""}`);
       }
 
+      // Cache latest alignment score for stats
+      if (body.alignmentScore != null) {
+        this._stats.lastAlignmentScore = body.alignmentScore;
+      }
+
       return {
         approved,
         status,
@@ -207,7 +243,7 @@ export class AverecionClient {
   ): Promise<void> {
     if (!this._agentId) return;
     try {
-      await fetch(`${this.baseUrl}/api/governance/outcome`, {
+      const res = await fetch(`${this.baseUrl}/api/governance/outcome`, {
         method: "POST",
         headers: this.stdHeaders(),
         body: JSON.stringify({
@@ -220,6 +256,19 @@ export class AverecionClient {
         }),
         signal: withTimeout(TIMEOUT_MS),
       });
+      if (res.ok) {
+        const body = await res.json() as {
+          reliabilityScore?: number;
+          totalDecisions?: number;
+          isAutonomous?: boolean;
+          message?: string;
+        };
+        // Cache outcome stats for the admin panel
+        this._stats.reliabilityScore  = body.reliabilityScore  ?? this._stats.reliabilityScore;
+        this._stats.totalDecisions     = body.totalDecisions    ?? this._stats.totalDecisions;
+        this._stats.isAutonomous       = body.isAutonomous      ?? this._stats.isAutonomous;
+        this._stats.message            = body.message           ?? this._stats.message;
+      }
     } catch {
       // fire-and-forget
     }
@@ -253,7 +302,24 @@ export class AverecionClient {
       return;
     }
     console.info("[averecion] Connected to Averecion Governance");
+    this._stats.connected = true;
 
+    // ── Task 1: try to reconnect using persisted agent ID ──────────────────
+    const persistedId    = await getPlatformSetting(AGENT_ID_KEY);
+    const persistedToken = await getPlatformSetting(HEARTBEAT_KEY);
+
+    if (persistedId) {
+      this._agentId        = persistedId;
+      this._heartbeatToken = persistedToken;
+      this._ready          = true;
+      this._stats.agentId  = persistedId;
+      this._stats.isReady  = true;
+      console.info(`[averecion] Reconnected to existing agent — id=${persistedId}`);
+      this._heartbeatTimer = setInterval(() => { void this.sendHeartbeat(); }, 60_000);
+      return;
+    }
+
+    // No persisted ID — register fresh
     const agent = await this.registerAgent({
       name: "CoachingIt",
       description: "AverNova AI coaching platform — 4 agents: Intake, Session, Journal, Accountability",
@@ -261,18 +327,29 @@ export class AverecionClient {
     });
 
     if (agent) {
-      this._agentId       = agent.id;
+      this._agentId        = agent.id;
       this._heartbeatToken = agent.heartbeatToken;
-      this._ready         = true;
+      this._ready          = true;
+      this._stats.agentId  = agent.id;
+      this._stats.isReady  = true;
       console.info(`[averecion] Agent registered — id=${agent.id} status=${agent.status}`);
+
+      // Persist so future restarts reconnect instead of re-registering
+      await setPlatformSetting(AGENT_ID_KEY, agent.id);
+      if (agent.heartbeatToken) {
+        await setPlatformSetting(HEARTBEAT_KEY, agent.heartbeatToken);
+      }
 
       // Heartbeat every 60 s
       this._heartbeatTimer = setInterval(() => { void this.sendHeartbeat(); }, 60_000);
     }
   }
 
-  get isReady(): boolean          { return this._ready; }
+  // ── Public accessors ───────────────────────────────────────────────────────
+
+  get isReady(): boolean                { return this._ready; }
   get registeredAgentId(): string | null { return this._agentId; }
+  get stats(): GovernanceStats          { return { ...this._stats }; }
 }
 
 // ── Singleton — shared across the whole API server process ───────────────────

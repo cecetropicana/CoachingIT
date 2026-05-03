@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const getBase = () => {
@@ -17,6 +17,17 @@ interface LicenseWithStats {
   created_at: string;
   session_count: number;
   last_active: string | null;
+}
+
+interface GovernanceStats {
+  connected: boolean;
+  agentId: string | null;
+  isReady: boolean;
+  reliabilityScore: number;
+  totalDecisions: number;
+  isAutonomous: boolean;
+  message: string;
+  lastAlignmentScore: number | null;
 }
 
 interface ClientWithStats {
@@ -69,6 +80,22 @@ export default function Admin() {
   const [selectedLicense, setSelectedLicense] = useState<LicenseWithStats | null>(null);
   const [clients, setClients] = useState<ClientWithStats[]>([]);
   const [clientsLoading, setClientsLoading] = useState(false);
+  const [govStats, setGovStats] = useState<GovernanceStats | null>(null);
+  const govPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const fetchGovernance = useCallback(async (adminSecret: string) => {
+    try {
+      const res = await fetch(`${getBase()}api/admin/governance`, {
+        headers: { "x-admin-secret": adminSecret },
+      });
+      if (res.ok) {
+        const data = await res.json() as GovernanceStats;
+        setGovStats(data);
+      }
+    } catch {
+      // non-fatal
+    }
+  }, []);
 
   const fetchLicenses = useCallback(async (adminSecret: string) => {
     setLoading(true);
@@ -114,6 +141,19 @@ export default function Admin() {
       void fetchClients(selectedLicense.license_key, secret);
     }
   }, [selectedLicense, secret, fetchClients]);
+
+  // Poll governance stats every 30 s while authenticated
+  useEffect(() => {
+    if (!authed) {
+      if (govPollRef.current) clearInterval(govPollRef.current);
+      return;
+    }
+    void fetchGovernance(secret);
+    govPollRef.current = setInterval(() => { void fetchGovernance(secret); }, 30_000);
+    return () => {
+      if (govPollRef.current) clearInterval(govPollRef.current);
+    };
+  }, [authed, secret, fetchGovernance]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -296,6 +336,47 @@ export default function Admin() {
               <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(196,147,63,0.12)", fontSize: 10, color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)" }}>
                 "Powered by AverNova" stays in footer — like Shopify powers your store.
               </div>
+            </div>
+
+            {/* Governance status panel */}
+            <div className="rounded-2xl p-5 mt-0"
+              style={{ background: "rgba(58,125,94,0.07)", border: `1px solid ${govStats?.connected ? "rgba(58,125,94,0.3)" : "rgba(255,255,255,0.08)"}`, transition: "border-color 0.4s" }}>
+              <div className="flex items-center justify-between mb-3">
+                <div style={{ fontSize: 9, letterSpacing: "0.2em", textTransform: "uppercase", fontFamily: "var(--app-font-mono)", color: govStats?.connected ? "var(--ci-green)" : "rgba(255,255,255,0.3)" }}>
+                  Averecion Governance
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <div style={{ width: 7, height: 7, borderRadius: "50%", background: govStats?.connected ? "var(--ci-green)" : "rgba(255,255,255,0.2)", boxShadow: govStats?.connected ? "0 0 6px var(--ci-green)" : "none", transition: "all 0.4s" }} />
+                  <span style={{ fontSize: 9, fontFamily: "var(--app-font-mono)", color: "rgba(255,255,255,0.35)", letterSpacing: "0.1em" }}>
+                    {govStats === null ? "LOADING" : govStats.connected ? "CONNECTED" : "OFFLINE"}
+                  </span>
+                </div>
+              </div>
+              {govStats ? (
+                <div className="flex flex-col gap-2">
+                  {[
+                    { label: "Agent ID",    value: govStats.agentId ? govStats.agentId.slice(0, 12) + "…" : "—",  color: "rgba(255,255,255,0.6)" },
+                    { label: "Decisions",   value: String(govStats.totalDecisions),                                 color: "var(--ci-gold)" },
+                    { label: "Reliability", value: govStats.reliabilityScore + "%",                                 color: "rgba(255,255,255,0.6)" },
+                    ...(govStats.lastAlignmentScore != null
+                      ? [{ label: "Alignment", value: String(govStats.lastAlignmentScore), color: "var(--ci-blue)" }]
+                      : []),
+                    { label: "Mode",        value: govStats.isAutonomous ? "AUTONOMOUS" : "SUPERVISED",            color: govStats.isAutonomous ? "var(--ci-green)" : "rgba(255,255,255,0.35)" },
+                  ].map(({ label, value, color }) => (
+                    <div key={label} className="flex justify-between items-center">
+                      <span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", fontFamily: "var(--app-font-mono)" }}>{label}</span>
+                      <span style={{ fontSize: 10, color, fontFamily: "var(--app-font-mono)", fontWeight: 600 }}>{value}</span>
+                    </div>
+                  ))}
+                  {govStats.message && (
+                    <div style={{ marginTop: 6, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,0.06)", fontSize: 10, color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)", lineHeight: 1.5 }}>
+                      {govStats.message}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ fontSize: 11, color: "rgba(255,255,255,0.25)", fontFamily: "var(--app-font-mono)" }}>Loading governance status…</div>
+              )}
             </div>
           </div>
 

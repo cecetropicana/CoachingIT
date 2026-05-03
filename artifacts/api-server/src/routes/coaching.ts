@@ -145,6 +145,15 @@ router.get("/branding", async (req, res) => {
   }
 });
 
+router.get("/admin/governance", async (req, res) => {
+  const adminSecret = req.headers["x-admin-secret"] as string | undefined;
+  if (adminSecret !== MASTER_KEY) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+  res.json(averecion.stats);
+});
+
 router.get("/admin/clients", async (req, res) => {
   const adminSecret = req.headers["x-admin-secret"] as string | undefined;
   if (adminSecret !== MASTER_KEY) {
@@ -237,7 +246,12 @@ router.post("/chat", validateLicense, async (req, res) => {
       model: NVIDIA_MODEL,
     });
 
-    res.json({ reply, session_id: session.id, agent });
+    res.json({
+      reply,
+      session_id: session.id,
+      agent,
+      ...(decision.alignmentScore != null ? { governance_score: decision.alignmentScore } : {}),
+    });
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
   }

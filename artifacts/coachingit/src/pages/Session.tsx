@@ -127,16 +127,52 @@ export default function Session() {
       },
       {
         onSuccess: (result) => {
+          // Task 3: governance_blocked comes back as a soft block (200)
+          if ((result as unknown as { governance_blocked?: boolean }).governance_blocked) {
+            const reason = (result as unknown as { governance_reason?: string }).governance_reason
+              ?? "Your coach has paused this session for review.";
+            setMessages(prev => [
+              ...prev,
+              {
+                role: "ai",
+                text: `Session paused — ${reason} Your coach will follow up shortly.`,
+              },
+            ]);
+            return;
+          }
           setMessages(prev => [...prev, { role: "ai", text: sanitizeAiText(result.reply) }]);
+
           const progress = storage.getProgress();
           progress[agent] = Math.min((progress[agent] ?? 0) + 15, 100);
           storage.setProgress(progress);
+
+          // Task 5: nudge alignment score from governance alignment signal
+          const govScore = (result as unknown as { governance_score?: number }).governance_score;
+          if (govScore != null && govScore > 0) {
+            const scores = storage.getScores();
+            const delta = (govScore - 50) * 0.04;
+            scores.alignment = Math.min(100, Math.max(0, Math.round(scores.alignment + delta)));
+            storage.setScores(scores);
+          }
         },
-        onError: () => {
-          setMessages(prev => [
-            ...prev,
-            { role: "ai", text: "Something went wrong. Please try again." },
-          ]);
+        onError: (err) => {
+          // Task 3: detect governance denial (HTTP 451) or generic error
+          const status = (err as unknown as { status?: number; response?: { status?: number } })?.status
+            ?? (err as unknown as { response?: { status?: number } })?.response?.status;
+          if (status === 451) {
+            setMessages(prev => [
+              ...prev,
+              {
+                role: "ai",
+                text: "This session has been paused by your coach's governance policy. Please reach out to your coach for next steps.",
+              },
+            ]);
+          } else {
+            setMessages(prev => [
+              ...prev,
+              { role: "ai", text: "Something went wrong. Please try again." },
+            ]);
+          }
         },
       }
     );
