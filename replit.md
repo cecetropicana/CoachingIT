@@ -84,6 +84,29 @@ CoachingIt exposes a full Model Context Protocol (MCP) server at `/mcp/governanc
 
 **Implementation**: `artifacts/api-server/src/mcp-governance.ts`
 
+### Averecion Governance — Outbound Push
+
+CoachingIt also **pushes** governance events TO Averecion Governance in real time via `POST /api/ingest`.
+
+| Event type | When fired |
+|---|---|
+| `session_start` | First message in a new agent session (per client + agent type) |
+| `agent_response` | Every AI reply — includes agent type, response length, 120-char preview, model name |
+| `journal_analysis` | After journal analysis — includes clarity/momentum/alignment scores + pattern count |
+| `license_created` | When a new coach license is provisioned |
+
+**Auth**: `X-API-Key: <AVERECION_API_KEY>` header.
+**Fire-and-forget**: push errors are logged but never block the main request.
+**Implementation**: `artifacts/api-server/src/lib/averecionPush.ts`
+
+**Environment variables required:**
+
+| Key | Purpose |
+|---|---|
+| `AVERECION_URL` | Averecion Governance base URL |
+| `AVERECION_ORG_ID` | Averecion organisation ID |
+| `AVERECION_API_KEY` | Secret — Averecion ingest API key |
+
 ### Key Files
 
 - `artifacts/api-server/src/routes/coaching.ts` — all API routes

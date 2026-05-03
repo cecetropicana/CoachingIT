@@ -3,6 +3,7 @@ import { getLicense, getOrCreateSession, getHistory, saveMessages, getPriorJourn
 import { callNemotron, buildSystemPrompt, NVIDIA_MODEL } from "../lib/nemotron.js";
 import { generateLicenseKey } from "../lib/coachStore.js";
 import type { CoachConfig } from "../lib/coachStore.js";
+import { pushAgentResponse, pushJournalAnalysis, pushSessionStart, pushLicenseCreated } from "../lib/averecionPush.js";
 
 declare global {
   namespace Express {
@@ -100,6 +101,7 @@ router.post("/admin/license", async (req, res) => {
   const key = generateLicenseKey(name || "coach");
   try {
     await createLicense(key, name, niche || "general", tier || "starter", brand_voice || "", methodology || "", app_name, brand_color, logo_url);
+    pushLicenseCreated({ licenseKey: key, coachName: name, niche: niche || "general", tier: tier || "starter" });
     res.json({ license_key: key, coach_name: name, tier: tier || "starter" });
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
@@ -197,10 +199,25 @@ router.post("/chat", validateLicense, async (req, res) => {
   try {
     const session = await getOrCreateSession(req.licenseKey!, client_id);
     const history = await getHistory(session.id, agent);
+
+    if (history.length === 0) {
+      pushSessionStart({ licenseKey: req.licenseKey!, clientId: client_id, agentType: agent });
+    }
+
     const messages = [...history, { role: "user", content: message }];
     const systemPrompt = buildSystemPrompt(agent, req.coachConfig);
     const reply = await callNemotron(systemPrompt, messages);
     await saveMessages(session.id, agent, message, reply);
+
+    pushAgentResponse({
+      licenseKey: req.licenseKey!,
+      clientId: client_id,
+      agentType: agent,
+      responseLength: reply.length,
+      responsePreview: reply.slice(0, 120),
+      model: NVIDIA_MODEL,
+    });
+
     res.json({ reply, session_id: session.id, agent });
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
@@ -250,6 +267,17 @@ router.post("/journal", validateLicense, async (req, res) => {
     }
 
     await saveJournalEntry(session.id, entry_text, parsed.analysis, parsed.patterns, parsed.scores);
+
+    pushJournalAnalysis({
+      licenseKey: req.licenseKey!,
+      clientId: client_id,
+      clarity: parsed.scores.clarity,
+      momentum: parsed.scores.momentum,
+      alignment: parsed.scores.alignment,
+      patternCount: parsed.patterns.length,
+      entryLength: entry_text.length,
+    });
+
     res.json(parsed);
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
