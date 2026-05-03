@@ -1,28 +1,9 @@
 import { useEffect, useState, type ComponentType } from "react";
 
 import { modules as discoveredModules } from "./.generated/mockup-components";
+import { pickPreviewComponent } from "./componentResolver";
 
 type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
-
-function _resolveComponent(
-  mod: Record<string, unknown>,
-  name: string,
-): ComponentType | undefined {
-  let named: ComponentType | undefined;
-  let lastFn: ComponentType | undefined;
-  for (const [key, value] of Object.entries(mod)) {
-    if (typeof value !== "function") continue;
-    const fn = value as ComponentType;
-    lastFn = fn;
-    if (key === name) named = fn;
-  }
-  return (
-    (mod.default as ComponentType) ||
-    (mod.Preview as ComponentType) ||
-    named ||
-    lastFn
-  );
-}
 
 function PreviewRenderer({
   componentPath,
@@ -41,8 +22,9 @@ function PreviewRenderer({
     setError(null);
 
     async function loadComponent(): Promise<void> {
-      const key = `./components/mockups/${componentPath}.tsx`;
-      const loader = modules[key];
+      const moduleKey = `./components/mockups/${componentPath}.tsx`;
+      const moduleMap = new Map(Object.entries(modules));
+      const loader = moduleMap.get(moduleKey);
       if (!loader) {
         setError(`No component found at ${componentPath}.tsx`);
         return;
@@ -54,7 +36,7 @@ function PreviewRenderer({
           return;
         }
         const name = componentPath.split("/").pop()!;
-        const comp = _resolveComponent(mod, name);
+        const comp = pickPreviewComponent(mod, name);
         if (!comp) {
           setError(
             `No exported React component found in ${componentPath}.tsx\n\nMake sure the file has at least one exported function component.`,

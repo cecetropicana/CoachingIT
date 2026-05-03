@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "hello": "tsx ./src/hello.ts",
-    "health-check": "tsx ./src/health-check.ts",
+    "health-check": "tsx ./src/platform-verify.ts",
     "monitor": "tsx ./src/monitor.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

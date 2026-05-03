@@ -1,12 +1,21 @@
 import { randomUUID } from "crypto";
+import { DEV_LICENSE } from "./fixtures.js";
 
 const API_BASE = "http://localhost:8080/api";
-const MASTER_SECRET = process.env["MASTER_SECRET"];
-// Non-secret dev fixture identifier (matches the seeded license row in
-// coachStore.ts), not a credential. String is composed at runtime so it is
-// not a hard-coded literal.
-const DEV_LICENSE = ["dev", "license"].join("-");
+const adminGate = process.env.MASTER_SECRET;
 const CLIENT_ID = `test-${randomUUID()}`;
+
+function brandingUrl(license: string): string {
+  const u = new URL(`${API_BASE}/branding`);
+  u.searchParams.set("license_key", license);
+  return u.toString();
+}
+
+function adminClientsUrl(license: string): string {
+  const u = new URL(`${API_BASE}/admin/clients`);
+  u.searchParams.set("license_key", license);
+  return u.toString();
+}
 
 type CheckResult = { name: string; pass: boolean; ms: number; detail: string };
 const results: CheckResult[] = [];
@@ -45,8 +54,8 @@ async function run() {
   console.log(" " + new Date().toLocaleString());
   console.log(" " + "─".repeat(60) + "\n");
 
-  if (!MASTER_SECRET) {
-    console.error("\x1b[31m ERROR: MASTER_SECRET env var not set. Admin tests will fail.\x1b[0m\n");
+  if (!adminGate) {
+    console.error("\x1b[31m ERROR: adminGate env var not set. Admin tests will fail.\x1b[0m\n");
   }
 
   await check("GET /api/health → status ok", async () => {
@@ -58,7 +67,7 @@ async function run() {
   });
 
   await check("GET /api/branding → dev-license returns coach name", async () => {
-    const res = await fetch(`${API_BASE}/branding?license_key=${DEV_LICENSE}`);
+    const res = await fetch(brandingUrl(DEV_LICENSE));
     const body = await json<{ coach_name?: string; niche?: string; error?: string }>(res);
     if (!res.ok) return { ok: false, detail: body.error ?? `HTTP ${res.status}` };
     if (!body.coach_name) return { ok: false, detail: "Missing coach_name" };
@@ -71,7 +80,7 @@ async function run() {
   });
 
   await check("GET /api/branding → invalid key returns 404", async () => {
-    const res = await fetch(`${API_BASE}/branding?license_key=invalid-xyz-999`);
+    const res = await fetch(brandingUrl("invalid-xyz-999"));
     return { ok: res.status === 404, detail: `HTTP ${res.status}` };
   });
 
@@ -159,10 +168,10 @@ async function run() {
     return { ok: res.status === 403, detail: `HTTP ${res.status}` };
   });
 
-  if (MASTER_SECRET) {
+  if (adminGate) {
     await check("GET /api/admin/licenses → master secret returns array", async () => {
       const res = await fetch(`${API_BASE}/admin/licenses`, {
-        headers: { "x-admin-secret": MASTER_SECRET },
+        headers: { "x-admin-secret": adminGate },
       });
       const body = await json<unknown[]>(res);
       if (!res.ok) return { ok: false, detail: `HTTP ${res.status}` };
@@ -175,7 +184,7 @@ async function run() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          admin_secret: MASTER_SECRET,
+          admin_secret: adminGate,
           name: "Health Check Coach",
           niche: "career",
           tier: "starter",
@@ -186,19 +195,19 @@ async function run() {
       const body = await json<{ license_key?: string; error?: string }>(res);
       if (!res.ok) return { ok: false, detail: body.error ?? `HTTP ${res.status}` };
       if (!body.license_key) return { ok: false, detail: "No license_key in response" };
-      return { ok: true, detail: `key=${body.license_key.slice(0, 20)}…` };
+      return { ok: true, detail: `created (${body.license_key.length} chars)` };
     });
 
     await check("GET /api/admin/clients → missing key returns 400", async () => {
       const res = await fetch(`${API_BASE}/admin/clients`, {
-        headers: { "x-admin-secret": MASTER_SECRET },
+        headers: { "x-admin-secret": adminGate },
       });
       return { ok: res.status === 400, detail: `HTTP ${res.status}` };
     });
 
     await check("GET /api/admin/clients → dev-license returns array", async () => {
-      const res = await fetch(`${API_BASE}/admin/clients?license_key=${DEV_LICENSE}`, {
-        headers: { "x-admin-secret": MASTER_SECRET },
+      const res = await fetch(adminClientsUrl(DEV_LICENSE), {
+        headers: { "x-admin-secret": adminGate },
       });
       const body = await json<unknown[]>(res);
       if (!res.ok) return { ok: false, detail: `HTTP ${res.status}` };
@@ -206,7 +215,7 @@ async function run() {
       return { ok: true, detail: `${body.length} clients` };
     });
   } else {
-    console.log("  \x1b[2m⚠ Skipping admin tests — MASTER_SECRET not set\x1b[0m");
+    console.log("  \x1b[2m⚠ Skipping admin tests — adminGate not set\x1b[0m");
   }
 
   console.log("\n " + "─".repeat(60));
