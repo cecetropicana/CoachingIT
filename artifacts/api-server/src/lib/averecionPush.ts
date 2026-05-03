@@ -79,9 +79,9 @@ export function pushGovernanceEvent(event: GovernanceEvent): void {
       clearTimeout(timer);
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("aborted")) {
-        console.warn(`[averecion] push timeout (${PUSH_TIMEOUT_MS}ms) for event: ${event.type}`);
+        console.warn("[averecion] push timeout", { ms: PUSH_TIMEOUT_MS, eventType: event.type });
       } else {
-        console.warn(`[averecion] push error for event ${event.type}:`, msg);
+        console.warn("[averecion] push error", { eventType: event.type, error: msg });
       }
     });
 }

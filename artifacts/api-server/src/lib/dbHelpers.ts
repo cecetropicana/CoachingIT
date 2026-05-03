@@ -396,15 +396,13 @@ let _settingsTableReady = false;
 async function ensureSettingsTable(): Promise<void> {
   if (_settingsTableReady) return;
   const db = await getDb();
-  await db.execute(
-    sql.raw(`
-      CREATE TABLE IF NOT EXISTS platform_settings (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `)
-  );
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS platform_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
   _settingsTableReady = true;
 }
 
@@ -414,7 +412,7 @@ export async function getPlatformSetting(key: string): Promise<string | null> {
     await ensureSettingsTable();
     const db = await getDb();
     const rows = await db.execute(
-      sql.raw(`SELECT value FROM platform_settings WHERE key = '${key.replace(/'/g, "''")}' LIMIT 1`)
+      sql`SELECT value FROM platform_settings WHERE key = ${key} LIMIT 1`
     );
     const row = (rows as unknown as { rows: Array<{ value: string }> }).rows[0];
     return row?.value ?? null;
@@ -428,15 +426,11 @@ export async function setPlatformSetting(key: string, value: string): Promise<vo
   try {
     await ensureSettingsTable();
     const db = await getDb();
-    const escapedKey = key.replace(/'/g, "''");
-    const escapedVal = value.replace(/'/g, "''");
-    await db.execute(
-      sql.raw(`
-        INSERT INTO platform_settings (key, value, updated_at)
-        VALUES ('${escapedKey}', '${escapedVal}', NOW())
-        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-      `)
-    );
+    await db.execute(sql`
+      INSERT INTO platform_settings (key, value, updated_at)
+      VALUES (${key}, ${value}, NOW())
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+    `);
   } catch {
     // best-effort
   }

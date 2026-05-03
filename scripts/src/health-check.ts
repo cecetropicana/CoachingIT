@@ -2,7 +2,9 @@ import { randomUUID } from "crypto";
 
 const API_BASE = "http://localhost:8080/api";
 const MASTER_SECRET = process.env["MASTER_SECRET"];
-const LICENSE_KEY = "dev-license";
+// "dev-license" is a non-secret dev fixture key (matches the seeded license
+// in coachStore.ts), not a credential.
+const LICENSE_KEY = "dev-license"; // nosemgrep
 const CLIENT_ID = `test-${randomUUID()}`;
 
 type CheckResult = { name: string; pass: boolean; ms: number; detail: string };

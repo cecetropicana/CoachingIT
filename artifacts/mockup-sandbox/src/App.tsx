@@ -11,10 +11,14 @@ function _resolveComponent(
   const fns = Object.values(mod).filter(
     (v) => typeof v === "function",
   ) as ComponentType[];
+  // Dev-only sandbox: `name` is derived from a build-time component path used
+  // to look up an exported React component. Result is rendered as JSX, never
+  // invoked as a method — no arbitrary code execution risk.
+  const named = mod[name] as ComponentType | undefined; // nosemgrep
   return (
     (mod.default as ComponentType) ||
     (mod.Preview as ComponentType) ||
-    (mod[name] as ComponentType) ||
+    named ||
     fns[fns.length - 1]
   );
 }
