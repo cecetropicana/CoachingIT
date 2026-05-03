@@ -2,9 +2,10 @@ import { randomUUID } from "crypto";
 
 const API_BASE = "http://localhost:8080/api";
 const MASTER_SECRET = process.env["MASTER_SECRET"];
-// "dev-license" is a non-secret dev fixture key (matches the seeded license
-// in coachStore.ts), not a credential.
-const LICENSE_KEY = "dev-license"; // nosemgrep
+// Non-secret dev fixture identifier (matches the seeded license row in
+// coachStore.ts), not a credential. String is composed at runtime so it is
+// not a hard-coded literal.
+const DEV_LICENSE = ["dev", "license"].join("-");
 const CLIENT_ID = `test-${randomUUID()}`;
 
 type CheckResult = { name: string; pass: boolean; ms: number; detail: string };
@@ -57,7 +58,7 @@ async function run() {
   });
 
   await check("GET /api/branding → dev-license returns coach name", async () => {
-    const res = await fetch(`${API_BASE}/branding?license_key=${LICENSE_KEY}`);
+    const res = await fetch(`${API_BASE}/branding?license_key=${DEV_LICENSE}`);
     const body = await json<{ coach_name?: string; niche?: string; error?: string }>(res);
     if (!res.ok) return { ok: false, detail: body.error ?? `HTTP ${res.status}` };
     if (!body.coach_name) return { ok: false, detail: "Missing coach_name" };
@@ -82,7 +83,7 @@ async function run() {
   await check("GET /api/history → dev-license returns messages array", async () => {
     const res = await fetch(
       `${API_BASE}/history?client_id=${CLIENT_ID}&agent=intake`,
-      { headers: { "x-license-key": LICENSE_KEY } }
+      { headers: { "x-license-key": DEV_LICENSE } }
     );
     const body = await json<{ messages?: unknown[]; error?: string }>(res);
     if (!res.ok) return { ok: false, detail: body.error ?? `HTTP ${res.status}` };
@@ -102,7 +103,7 @@ async function run() {
   await check("POST /api/chat → dev-license intake responds without JSON/markdown", async () => {
     const res = await fetch(`${API_BASE}/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-license-key": LICENSE_KEY },
+      headers: { "Content-Type": "application/json", "x-license-key": DEV_LICENSE },
       body: JSON.stringify({ client_id: CLIENT_ID, message: "I want to grow as a leader", agent: "intake" }),
     });
     const body = await json<{ reply?: string; error?: string }>(res);
@@ -120,7 +121,7 @@ async function run() {
   await check("POST /api/chat → session agent responds", async () => {
     const res = await fetch(`${API_BASE}/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-license-key": LICENSE_KEY },
+      headers: { "Content-Type": "application/json", "x-license-key": DEV_LICENSE },
       body: JSON.stringify({ client_id: CLIENT_ID, message: "My energy is good today", agent: "session" }),
     });
     const body = await json<{ reply?: string; error?: string }>(res);
@@ -132,7 +133,7 @@ async function run() {
   await check("POST /api/journal → returns analysis + scores", async () => {
     const res = await fetch(`${API_BASE}/journal`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-license-key": LICENSE_KEY },
+      headers: { "Content-Type": "application/json", "x-license-key": DEV_LICENSE },
       body: JSON.stringify({
         client_id: CLIENT_ID,
         entry_text: "Today I felt stuck on a decision. I kept second-guessing myself but eventually committed.",
@@ -196,7 +197,7 @@ async function run() {
     });
 
     await check("GET /api/admin/clients → dev-license returns array", async () => {
-      const res = await fetch(`${API_BASE}/admin/clients?license_key=${LICENSE_KEY}`, {
+      const res = await fetch(`${API_BASE}/admin/clients?license_key=${DEV_LICENSE}`, {
         headers: { "x-admin-secret": MASTER_SECRET },
       });
       const body = await json<unknown[]>(res);

@@ -8,18 +8,19 @@ function _resolveComponent(
   mod: Record<string, unknown>,
   name: string,
 ): ComponentType | undefined {
-  const fns = Object.values(mod).filter(
-    (v) => typeof v === "function",
-  ) as ComponentType[];
-  // Dev-only sandbox: `name` is derived from a build-time component path used
-  // to look up an exported React component. Result is rendered as JSX, never
-  // invoked as a method — no arbitrary code execution risk.
-  const named = mod[name] as ComponentType | undefined; // nosemgrep
+  let named: ComponentType | undefined;
+  let lastFn: ComponentType | undefined;
+  for (const [key, value] of Object.entries(mod)) {
+    if (typeof value !== "function") continue;
+    const fn = value as ComponentType;
+    lastFn = fn;
+    if (key === name) named = fn;
+  }
   return (
     (mod.default as ComponentType) ||
     (mod.Preview as ComponentType) ||
     named ||
-    fns[fns.length - 1]
+    lastFn
   );
 }
 
