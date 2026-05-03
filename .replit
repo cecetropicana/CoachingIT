@@ -64,6 +64,7 @@ outputType = "console"
 [agent]
 stack = "PNPM_WORKSPACE"
 expertMode = true
+integrations = ["github:1.0.0"]
 
 [postMerge]
 path = "scripts/post-merge.sh"
@@ -90,3 +91,6 @@ externalPort = 3000
 [userenv.shared]
 AVERECION_URL = "https://32d757aa-dd5b-4512-b098-185ac1117afd-00-426j23v5ojsk.riker.replit.dev"
 AVERECION_ORG_ID = "10685b8b-2eb7-4570-9ef9-f4bfc8cdcf08"
+
+[nix]
+channel = "stable-25_05"
