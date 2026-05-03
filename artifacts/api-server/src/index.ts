@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { averecion } from "./lib/averecionClient.js";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +23,9 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // Connect to Averecion Governance after server is up
+  averecion.initialize().catch((e: unknown) => {
+    logger.warn({ err: e }, "[averecion] Governance initialization failed");
+  });
 });

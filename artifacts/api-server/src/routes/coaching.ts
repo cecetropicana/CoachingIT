@@ -4,6 +4,7 @@ import { callNemotron, buildSystemPrompt, NVIDIA_MODEL } from "../lib/nemotron.j
 import { generateLicenseKey } from "../lib/coachStore.js";
 import type { CoachConfig } from "../lib/coachStore.js";
 import { pushAgentResponse, pushJournalAnalysis, pushSessionStart, pushLicenseCreated } from "../lib/averecionPush.js";
+import { averecion } from "../lib/averecionClient.js";
 
 declare global {
   namespace Express {
@@ -204,11 +205,29 @@ router.post("/chat", validateLicense, async (req, res) => {
       pushSessionStart({ licenseKey: req.licenseKey!, clientId: client_id, agentType: agent });
     }
 
+    // ── Governance pre-check ────────────────────────────────────────────────
+    const decision = await averecion.checkGovernance("CoachingIt", `agent_${agent}`, {
+      licenseKey: req.licenseKey,
+      clientId: client_id,
+      agentType: agent,
+      messageLength: message.length,
+    });
+
+    if (!decision.approved) {
+      res.status(451).json({ error: "Action blocked by governance policy", reason: decision.reason });
+      return;
+    }
+
     const messages = [...history, { role: "user", content: message }];
     const systemPrompt = buildSystemPrompt(agent, req.coachConfig);
     const reply = await callNemotron(systemPrompt, messages);
     await saveMessages(session.id, agent, message, reply);
 
+    // ── Governance outcome + ingest push ────────────────────────────────────
+    void averecion.reportOutcome("CoachingIt", `agent_${agent}`, true, {
+      runId: decision.runId,
+      approvalId: decision.approvalId,
+    });
     pushAgentResponse({
       licenseKey: req.licenseKey!,
       clientId: client_id,
@@ -234,6 +253,18 @@ router.post("/journal", validateLicense, async (req, res) => {
 
   try {
     const session = await getOrCreateSession(req.licenseKey!, client_id);
+
+    // ── Governance pre-check ──────────────────────────────────────────────────
+    const journalDecision = await averecion.checkGovernance("CoachingIt", "journal_analysis", {
+      licenseKey: req.licenseKey,
+      clientId: client_id,
+      entryLength: entry_text.length,
+    });
+    if (!journalDecision.approved) {
+      res.status(451).json({ error: "Action blocked by governance policy", reason: journalDecision.reason });
+      return;
+    }
+
     const priorEntries = await getPriorJournalEntries(session.id);
     const priorContext =
       priorEntries.length > 0
@@ -267,6 +298,12 @@ router.post("/journal", validateLicense, async (req, res) => {
     }
 
     await saveJournalEntry(session.id, entry_text, parsed.analysis, parsed.patterns, parsed.scores);
+
+    // ── Governance outcome ────────────────────────────────────────────────────
+    void averecion.reportOutcome("CoachingIt", "journal_analysis", true, {
+      runId: journalDecision.runId,
+      approvalId: journalDecision.approvalId,
+    });
 
     pushJournalAnalysis({
       licenseKey: req.licenseKey!,
